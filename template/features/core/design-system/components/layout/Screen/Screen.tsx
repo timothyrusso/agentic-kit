@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
-import { createStyles } from '@/features/core/design-system/components/Screen/Screen.style';
+import { createStyles } from '@/features/core/design-system/components/layout/Screen/Screen.style';
 import { useStyles } from '@/features/core/design-system/theme/useStyles';
 
 /** A screen's root: the background and the screen gutter on both edges. */

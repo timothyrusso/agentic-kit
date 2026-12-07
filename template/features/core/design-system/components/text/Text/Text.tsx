@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Text as NativeText } from 'react-native';
-import { createStyles } from '@/features/core/design-system/components/Text/Text.style';
+import { createStyles } from '@/features/core/design-system/components/text/Text/Text.style';
 import { useStyles } from '@/features/core/design-system/theme/useStyles';
 
 export type TextVariant = 'body' | 'title' | 'muted' | 'danger';

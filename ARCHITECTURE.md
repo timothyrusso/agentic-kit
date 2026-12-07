@@ -85,6 +85,30 @@ features/core/
 
 A core concern follows the same layer structure as any feature, only with the layers it needs.
 
+### Design system layout
+
+`features/core/design-system/` has the same top level in every app, and groups its components by
+role, so a component is found by what it is for:
+
+```text
+features/core/design-system/
+├── components/
+│   ├── controls/    what the user presses or types in: Button, TextField, Switch
+│   ├── display/     what shows data or status: Spinner, Badge, ListRow
+│   ├── layout/      what arranges other components: Screen, Card, Divider
+│   ├── text/        Text and its variants
+│   ├── icons/       the icon set
+│   └── charts/      charts and graphs
+├── theme/           the themes, useTheme, useStyles
+├── tokens.ts        spacing, radius, palette, the screen gutter
+├── assets/          images, fonts, animations
+└── index.ts
+```
+
+Create a role folder when its first component arrives; an app adds a role of its own
+(`animation/`, say) the same way. Everything outside the design system imports from its
+`index.ts`, so regrouping a component changes no other feature.
+
 Features are isolated: `features/items/` never reaches into `features/catalog/`. When logic or a
 type is needed across features, it either moves into the right `features/core/<concern>/`, or is
 exposed through the owning feature's `index.ts`, and only downward in the tier order.
@@ -103,7 +127,7 @@ exposed through the owning feature's `index.ts`, and only downward in the tier o
 | Must not export | Why |
 | --- | --- |
 | Page components | They belong in `pages.ts` |
-| Hook repositories, DTOs, adapters, validators | Internal data access and wire formats |
+| Hook repositories, DTOs, adapters | Internal data access and wire formats |
 | Use cases | Internal; other features reach them through facades |
 | State stores | Another feature has no business reading or writing them |
 | `libraries/` wrappers | An implementation detail |
@@ -162,19 +186,81 @@ rule per feature, for example `no-tier-violation-features-orders`. A tier outsid
 config build with `FeatureTierError`. Type-only imports count: a peer's type is still a peer
 dependency.
 
-The usual ladder:
+The usual ladder, read from the bottom up:
 
-| Tier | Role | Examples |
-| --- | --- | --- |
-| 0 | Core: infrastructure, no business logic | `core/error`, `core/sqlite`, `core/design-system` |
-| 1 | Foundation: cross-cutting, no app-specific entity | `settings`, `identity`, `notifications` |
-| 2 | Domain: owns an entity specific to this app | `catalog`, `items` |
-| 3 | Domain built on domain: owns an entity that uses tier 2 entities | `orders` |
-| 4 | Orchestration: coordinates features, owns no entity | `home`, `checkout-flow`, `bootstrap` |
-| 5 | Reserved for `core/runtime`, the composition root | `core/runtime` |
+```text
+┌────────────────────────────────────────────────────────────┐
+│ Tier 5  Runtime          core/runtime                      │
+│         wires every feature; nothing imports it            │
+└──────────────────────────────┬─────────────────────────────┘
+                               │ can import ↓
+┌────────────────────────────────────────────────────────────┐
+│ Tier 4  Orchestration    home, checkout-flow, bootstrap    │
+│         combines features, owns no entity                  │
+└──────────────────────────────┬─────────────────────────────┘
+                               │ can import ↓
+┌────────────────────────────────────────────────────────────┐
+│ Tier 3  Domain on domain orders                            │
+│         owns an entity that needs a tier 2 entity          │
+└──────────────────────────────┬─────────────────────────────┘
+                               │ can import ↓
+┌────────────────────────────────────────────────────────────┐
+│ Tier 2  Domain           catalog, items                    │
+│         owns an entity specific to this app                │
+└──────────────────────────────┬─────────────────────────────┘
+                               │ can import ↓
+┌────────────────────────────────────────────────────────────┐
+│ Tier 1  Foundation       identity, settings, notifications │
+│         would exist in almost any app                      │
+└──────────────────────────────┬─────────────────────────────┘
+                               │ can import ↓
+┌────────────────────────────────────────────────────────────┐
+│ Tier 0  Core             core/error, core/sqlite, ...      │
+│         infrastructure; tier 0 may import tier 0           │
+└────────────────────────────────────────────────────────────┘
+```
+
+| Tier | Use it when | Why it sits there | Examples |
+| --- | --- | --- | --- |
+| 0 Core | It is infrastructure with no business meaning: errors, logging, storage, the design system | Everything uses it, so it depends on nothing above | `core/error`, `core/sqlite`, `core/design-system` |
+| 1 Foundation | It would exist in almost any app: sign-in, settings, notifications | Domain features need it (who is the user?), so it sits below them | `settings`, `identity`, `notifications` |
+| 2 Domain | It owns an entity specific to this app | It is what the app is for; it builds on tiers 0 and 1 | `catalog`, `items` |
+| 3 Domain on domain | It owns an entity that needs a tier 2 entity | Two tier 2 features cannot import each other, so the dependent one moves up | `orders` |
+| 4 Orchestration | It owns no entity and only combines other features | It has to see many features, so it sits above them | `home`, `checkout-flow`, `bootstrap` |
+| 5 Runtime | Never: it is reserved for `core/runtime`, the composition root | It wires every feature, and nothing may import it | `core/runtime` |
 
 Apps can use fewer tiers; the only fixed points are Tier 0 for core concerns and Tier 5 for
 `core/runtime`.
+
+### Worked examples
+
+**Allowed: a downward import.** `orders` (Tier 3) scopes its data to the current user, so it
+imports a facade from `identity` (Tier 1), through its `index.ts`.
+
+```ts
+// features/orders/facades/useOrderList.ts
+import { useCurrentUser } from '@/features/identity'; // allowed: Tier 3 to Tier 1
+```
+
+**Not allowed: a peer import.** `items` (Tier 2) wants a type from `catalog` (Tier 2).
+
+```ts
+// features/items/domain/entities/Item.ts
+import type { Catalog } from '@/features/catalog'; // no-tier-violation-features-items
+```
+
+Two ways out: move the shared type down (to a core concern if it is infrastructure, to a lower
+feature otherwise), or move the dependent feature up a tier if it really builds on the other.
+
+**Allowed: orchestration.** `checkout-flow` (Tier 4) drives a purchase across `orders`, `catalog`
+and `payments`. It owns no entity; the three features below stay unaware of each other.
+
+```ts
+// features/checkout-flow/facades/useCheckout.ts
+import { useCatalogStatus } from '@/features/catalog'; // allowed: Tier 4 to Tier 2
+import { useOrderDraft } from '@/features/orders'; // allowed: Tier 4 to Tier 3
+import { usePayment } from '@/features/payments'; // allowed: Tier 4 to Tier 2
+```
 
 ### Why `core/runtime` is Tier 5
 
@@ -192,6 +278,13 @@ Does it coordinate features without an entity of its own?  yes: the orchestratio
 Does it model something specific to what this app does?    yes: a domain tier (2, or 3 if it builds on another domain feature)
 Otherwise                                                   Tier 1
 ```
+
+Two questions settle most cases:
+
+- **Tier 1 or Tier 2?** Would this feature exist in almost any app, whatever the business? Then
+  Tier 1 (`identity`, `settings`). Is it specific to what this app does? Then Tier 2.
+- **A domain tier or orchestration?** Point at the one entity the feature owns. If there is none,
+  it coordinates entities owned by others: the orchestration tier.
 
 ### Design smells
 
@@ -349,9 +442,24 @@ token). They import only `domain/`; `.logic.ts`, facades and hooks import them. 
 
 ### `libraries/`
 
-Thin wrappers around third-party libraries, when swapping the library would otherwise touch more
-than one file. Only `data/` imports them. Do not wrap type-only imports, React Native built-ins,
-or libraries that are already the abstraction (TanStack Query).
+Thin wrappers around third-party libraries, with no business logic. Only `data/` imports them.
+
+The test: if swapping the library would touch more than one file, it needs a wrapper, and the
+wrapper becomes the one file to change.
+
+Write a wrapper when the library:
+
+- is used in more than one place (an HTTP client several repositories call);
+- is core infrastructure (a storage SDK used across the app);
+- has a complicated API you want to simplify (a client with caching and auth setup).
+
+Do not wrap:
+
+- type-only imports;
+- React and React Native built-ins (`StyleSheet`, `View`);
+- libraries that are already the abstraction (TanStack Query).
+
+A library used by a single Live Layer needs no wrapper: the Layer is the wrapper.
 
 ### `useCases/`
 
@@ -438,35 +546,155 @@ export const useRenameItem = (id: ItemId) => {
 - A facade reused by other features is exported from `index.ts`; one reused across many moves to
   a `core/<concern>/facades/`.
 
+```ts
+// features/items/facades/useRenameItem.ts
+import { useEffectMutation } from '@timothyrusso/effect-core/react'; // allowed: the boundary hooks
+import { renameItem } from '@/features/items/useCases/renameItem'; // allowed: a use case to run
+
+import { Effect } from 'effect'; // effect-only-in-inner-layers
+import { runtime } from '@/features/core/runtime'; // facades-run-through-boundary
+import { ItemRepositoryLive } from '@/features/items/data/repositories/itemRepositoryLive'; // a Live Layer is not a hook repository
+```
+
 ### `hooks/`
 
 Feature utility hooks: stateful or derived logic reused across pages, with no data access. They
 do not import `data/repositories/`, `useCases/` or `di/`, and do not fail. A hook several
 features need moves to `features/core/<concern>/hooks/`.
 
+```ts
+// features/items/hooks/useItemSearchFilters.ts: allowed, local state and nothing else
+export const useItemSearchFilters = () => {
+  const [query, setQuery] = useState('');
+  const [onlyActive, setOnlyActive] = useState(false);
+  const clear = useCallback(() => {
+    setQuery('');
+    setOnlyActive(false);
+  }, []);
+  return { query, setQuery, onlyActive, setOnlyActive, clear };
+};
+
+// features/items/hooks/useItemSearch.ts: not a utility hook, it reads data, so it is a facade
+import { listActiveItems } from '@/features/items/useCases/listActiveItems';
+```
+
 ### `state/`
 
 Client-only state in zustand stores: wizard inputs, filters, flags. Server data is owned by
 TanStack Query through the facades, never copied into a store.
 
+| Put it in a store (`state/`) | Get it through a facade |
+| --- | --- |
+| The data is client-only: form inputs, a selection, a wizard step | The data comes from the server or the database |
+| It outlives one screen but has no server copy | It has to be fetched, subscribed to or changed on the backend |
+| A user action resets or clears it | The source of truth is the database, not the client |
+
 - Stores are created with `createStore` and exposed with `createSelectors`, both from
   `features/core/state`. `createSelectors` runs once at module level; each selector subscribes to
   one key.
+- Never call the store hook without a selector: it subscribes to the whole store, and the
+  component re-renders on every change.
 - A store action is one `set()` and nothing else. Filtering, sorting and capping belong in a use
   case; the facade writes the result.
 - State is written by the layer that owns the decision: a facade after an operation, a
   `.logic.ts` for pure UI state.
-- A persisted store declares `name` (stable), `version`, `migrate` and an explicit `partialize`,
-  and uses the storage adapter from `core/state`.
-- Every store singleton registers for the global reset (`resetAllStores` on sign-out); test
-  factories do not.
+- `createStore` registers every store for the global reset (`resetAllStores`, on sign-out and
+  between tests). The reset target is the state the initializer returned, kept by reference: an
+  action replaces a nested object (`set({ dates: next })`), it never changes one in place.
 - `state/` imports no `effect` (`effect-only-in-inner-layers`).
+
+```ts
+// features/items/state/itemDraftStore.ts
+const itemDraftStore = createStore<ItemDraftState>(set => ({
+  name: '',
+  setName: name => set({ name }),
+  clear: () => set({ name: '' }),
+}));
+export const useItemDraftStore = createSelectors(itemDraftStore);
+
+const name = useItemDraftStore.use.name(); // allowed: re-renders when name changes
+const draft = useItemDraftStore(); // never: re-renders on every change to the store
+
+addItem: item => set(state => ({ items: [...state.items, item].sort(byDate).slice(0, MAX_ITEMS) })); // never: sorting and capping are a use case
+```
+
+#### Persisted stores
+
+Persist only what cannot be rebuilt cheaply. Wizard inputs that should survive a relaunch qualify;
+derived values, cached server data and anything a query can fetch again do not.
+
+A persisted store is created with `createPersistedStore` from `features/core/state`, which makes
+every option below mandatory. Without them, a change to the store's shape silently corrupts the
+data already on users' devices.
+
+- `name` is the storage key and stays the same for the life of the app. Never put a version in it.
+- `version` goes up on every breaking change to the persisted shape.
+- `migrate` receives what an older version stored. Keep what the user would miss (preferences,
+  inputs) and reset the fields whose shape changed.
+- `partialize` lists the fields that reach the storage. Actions, loading flags and transient UI
+  state stay out.
+- `storage` is a `KeyValueStorage`: three synchronous functions over the app's storage library.
+  It is a plain object, not a Tag, because `state/` imports no `effect`. Never hand a store the
+  raw library instance.
+- `sanitize` (optional) is a pure function that drops what went stale while the app was closed.
+
+```ts
+// features/items/state/itemWizardStore.ts
+interface ItemWizardState {
+  readonly name: string;
+  readonly dueDate: string | null;
+  readonly step: number;
+  readonly setName: (name: string) => void;
+  readonly setDueDate: (dueDate: string | null) => void;
+  readonly setStep: (step: number) => void;
+}
+
+type PersistedItemWizard = Pick<ItemWizardState, 'name' | 'dueDate'>;
+
+const itemWizardStore = createPersistedStore<ItemWizardState, PersistedItemWizard>(
+  set => ({
+    name: '',
+    dueDate: null,
+    step: 0,
+    setName: name => set({ name }),
+    setDueDate: dueDate => set({ dueDate }),
+    setStep: step => set({ step }),
+  }),
+  {
+    name: 'item-wizard',
+    version: 2,
+    storage: appStorage,
+    partialize: ({ name, dueDate }) => ({ name, dueDate }),
+    migrate: migrateItemWizard,
+    sanitize: clearPastDueDate,
+  },
+);
+
+export const useItemWizardStore = createSelectors(itemWizardStore);
+```
+
+```ts
+// features/items/state/itemWizardPersistence.ts
+/** Version 1 stored `{ title }`; version 2 renamed it to `name` and added `dueDate`. */
+export const migrateItemWizard = (persisted: unknown, fromVersion: number): PersistedItemWizard => {
+  if (fromVersion === 1 && isVersion1(persisted)) return { name: persisted.title, dueDate: null };
+  return { name: '', dueDate: null };
+};
+
+/** A due date in the past is no use to a wizard reopened days later. */
+export const clearPastDueDate = (persisted: PersistedItemWizard): PersistedItemWizard =>
+  persisted.dueDate !== null && persisted.dueDate < todayIso() ? { ...persisted, dueDate: null } : persisted;
+```
+
+Stored data that cannot be read (a truncated write, say) is ignored and the store starts from its
+initial state. `resetAllStores` puts a persisted store back to its initial state and writes that
+to the storage too, so a sign-out also clears the stored copy.
 
 | State | Location |
 | --- | --- |
 | A feature's wizard inputs and UI flags | `features/<name>/state/` |
 | App-wide theme, language | `features/core/state/` or the concern that owns it |
-| `createStore`, `createSelectors`, `resetAllStores` | `features/core/state/` |
+| `createStore`, `createPersistedStore`, `createSelectors`, `resetAllStores` | `features/core/state/` |
 
 ### `ui/` and the ViewModel contract
 
@@ -623,7 +851,10 @@ File-based routing with expo-router. Route files are thin: they import a page fr
 
 ```ts
 // app/items/index.tsx
-export { ItemListPage as default } from '@/features/items/pages';
+export { ItemListPage as default } from '@/features/items/pages'; // allowed: the router entry
+
+export { ItemListPage as default } from '@/features/items'; // never: pages are not in index.ts
+export { ItemListPage as default } from '@/features/items/ui/pages/ItemListPage/ItemListPage'; // enforce-index-boundary-features-items
 ```
 
 | Entry point | Consumer | Exports |
@@ -647,6 +878,8 @@ The header is the navigator's own. `app/_layout.tsx` also holds the root `ErrorB
 | ViewModel hook | `useNameLogic` | `useItemListPageLogic` |
 | Other files | `camelCase.ts` | `itemAdapter.ts` |
 | Hooks | `useXxx.ts` | `useActiveItems.ts` |
+| Hook repositories | `useXxxRepository.ts` in `data/repositories/` | `useItemRepository.ts` |
+| Hook repository interfaces | `XxxHookRepository` in `domain/repositories/` | `ItemHookRepository.ts` |
 | Entities | `Noun.ts` | `Item.ts` |
 | Errors | `PascalCase` tag = class name | `ItemNotFound.ts`, tag `ItemNotFound` |
 | Tags | `Noun` + `Repository` or capability | `ItemRepository.ts`, `Haptics.ts` |
@@ -672,7 +905,20 @@ import their neighbours.
   `/** */` blocks leading a declaration (`arch/no-inline-comments`). Names and types carry the
   meaning; a comment is a second source of truth that drifts. Propose a codetag at planning time,
   and the reviewer lists every one a diff adds.
-- Public functions, Tags and Layers get TSDoc when the name and type do not say it all.
+- A TSDoc block is required on every exported use case, every method of a Tag, every Layer and
+  every facade: they are the surfaces another layer or another feature calls. Inside the block,
+  `@param`, `@returns` and `@throws` are written only when the name and the type do not already
+  say it (a constraint, an accepted format, an edge case); `@example` is optional. Other exported
+  functions get a block when the name and type do not say it all.
+
+  ```ts
+  /**
+   * Renames an item. Fails with `ItemNotFound` when the id matches nothing.
+   *
+   * @param name - Already trimmed; an empty name is rejected by the form, not here.
+   */
+  export const renameItem = (id: ItemId, name: string) => ...
+  ```
 - No em dash anywhere, and no en dash in strings, JSX text or comments (`arch/no-dashes`, on
   unless `lint.dashes` is `allow`; `check-text` in `@timothyrusso/config-presets` covers every
   other file type).

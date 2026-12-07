@@ -1,5 +1,5 @@
 import { TextInput } from 'react-native';
-import { createStyles } from '@/features/core/design-system/components/TextField/TextField.style';
+import { createStyles } from '@/features/core/design-system/components/controls/TextField/TextField.style';
 import { useStyles } from '@/features/core/design-system/theme/useStyles';
 import { useTheme } from '@/features/core/design-system/theme/useTheme';
 

@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { Pressable, Text } from 'react-native';
-import { createStyles } from '@/features/core/design-system/components/Button/Button.style';
+import { createStyles } from '@/features/core/design-system/components/controls/Button/Button.style';
 import { useStyles } from '@/features/core/design-system/theme/useStyles';
 
 interface ButtonProps {
