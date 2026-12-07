@@ -146,7 +146,9 @@ write({
   'features/greeting/domain/greeting.ts': "export const greetingKey = 'greeting.hello';\n",
 });
 must('npx', ['--no-install', 'biome', 'format', '--write', 'kit.config.json'], appDir);
-must('npm', ['install', '--no-audit', '--no-fund', 'effect'], appDir);
+const effectRange = JSON.parse(readFileSync(join(repo, 'packages/effect-core/package.json'), 'utf8')).peerDependencies
+  .effect;
+must('npm', ['install', '--no-audit', '--no-fund', `effect@${effectRange}`], appDir);
 write({
   '__tests__/effectCore.test.ts': [
     "import { toAppError } from '@timothyrusso/effect-core';",

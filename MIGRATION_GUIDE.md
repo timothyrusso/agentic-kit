@@ -26,7 +26,7 @@ existing `eslint.config.js`, say) is kept and reported, and you merge by hand.
 Then the runtime packages:
 
 ```sh
-npm install @timothyrusso/effect-core effect @tanstack/react-query
+npm install @timothyrusso/effect-core "effect@^3.22.0" @tanstack/react-query
 ```
 
 TypeScript stays on 5.9 or 6.x: dependency-cruiser 18 does not support TypeScript 7.

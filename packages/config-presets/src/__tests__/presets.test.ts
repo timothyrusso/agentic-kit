@@ -1,13 +1,26 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { TOOL_VERSIONS } from '../init/packageJson.js';
 import { PACKAGE_ROOT } from './helpers.js';
 
 const require = createRequire(import.meta.url);
 const read = (file: string) => readFileSync(join(PACKAGE_ROOT, file), 'utf8');
 const readJson = (file: string) => JSON.parse(read(file));
 
+/** The Biome version a `$schema` URL names: `https://biomejs.dev/schemas/<version>/schema.json`. */
+const schemaVersion = (schema: string) => /\/schemas\/([^/]+)\/schema\.json$/.exec(schema)?.[1];
+
 describe('presets', () => {
+  it('pins one exact Biome version: base.json, init, the kit and the template agree', () => {
+    const preset = schemaVersion(readJson('biome/base.json').$schema);
+    expect(preset).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(TOOL_VERSIONS['@biomejs/biome']).toBe(preset);
+    expect(readJson('../../package.json').devDependencies['@biomejs/biome']).toBe(preset);
+    expect(readJson('../../template/package.json').devDependencies['@biomejs/biome']).toBe(preset);
+    expect(schemaVersion(readJson('../../biome.json').$schema)).toBe(preset);
+  });
+
   it('exports every preset path an app extends', () => {
     const { exports } = readJson('package.json');
     expect(exports).toMatchObject({
