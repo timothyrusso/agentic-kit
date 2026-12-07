@@ -5,7 +5,7 @@ one app runtime, the SQLite interface and migration runner, the React boundary h
 jest helpers.
 
 ```sh
-npm install @timothyrusso/effect-core effect @tanstack/react-query
+npm install @timothyrusso/effect-core "effect@^3.22.0" @tanstack/react-query
 ```
 
 Peer dependencies: `effect` 3.x, and for `/react` also `react` and `@tanstack/react-query` v5.

@@ -34,9 +34,11 @@ export const PREPARE = 'lefthook install';
 /**
  * Tool versions `init` adds when the app has none. `typescript` is held at 5.9 because
  * dependency-cruiser 18 does not support TypeScript 7; an app already on 5.x or 6.x keeps its own.
+ * Biome is exact, and the same as the `$schema` of `biome/base.json`: a Biome minor adds lint
+ * rules and formats new file types, so a range lets a fresh install fail a check nobody changed.
  */
 export const TOOL_VERSIONS: Readonly<Record<string, string>> = {
-  '@biomejs/biome': '^2.5.14',
+  '@biomejs/biome': '2.5.14',
   '@commitlint/cli': '^21.2.3',
   '@commitlint/config-conventional': '^21.2.3',
   'dependency-cruiser': '^18.4.0',

@@ -30,7 +30,7 @@ kit 0.1.0 or later.
 3. Enable the plugin in Claude Code: `/plugin marketplace add timothyrusso/agentic-kit`, then
    `/plugin install agentic-kit` (the `.claude/settings.json` that `init` writes already names the
    marketplace).
-4. `npm install @timothyrusso/effect-core effect` for the runtime.
+4. `npm install @timothyrusso/effect-core "effect@^3.22.0"` for the runtime.
 
 `kit.config.json` needs only `projectName`; the schema is
 [`schema/kit.config.schema.json`](schema/kit.config.schema.json) and ships in the package as

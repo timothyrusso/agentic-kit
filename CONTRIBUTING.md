@@ -42,6 +42,27 @@ id to `EXPECTED` in `template/scripts/check-fixtures.mjs`. After a release, `npm
 -- --issue <n>` pushes it to the `timothyrusso/expo-kit-template` template repository, with a
 lockfile once that kit version is on npm.
 
+## Upgrading Biome
+
+Biome is pinned to one exact version, in four places that a test in `config-presets`
+(`presets.test.ts`) keeps equal: the `$schema` of `packages/config-presets/biome/base.json`,
+`TOOL_VERSIONS` in `packages/config-presets/src/init/packageJson.ts` (what `init` writes into a
+new app), the root `package.json` and `template/package.json`. It is exact because a Biome minor
+adds lint rules and starts formatting new file types: with a range, a fresh install of the
+template or of a new app picks up the newer Biome and fails `npm run check` on files nobody
+changed.
+
+To upgrade, in one pull request:
+
+1. Set the new version in the four places (and the `$schema` of the root `biome.json`), then
+   `npm install`.
+2. Run `npx biome migrate --write` at the root, and again with
+   `--config-path packages/config-presets/biome/base.json`.
+3. Run `npm run format` at the root and in `template/`, and fix what the new rules report.
+4. `npm run check`, `npm run template:verify` and `npm run smoke:presets` are green.
+
+Apps move when they bump the kit: they set the same version and run their own `npm run format`.
+
 ## Lockstep versions
 
 Every package, the plugin manifest (`plugin/.claude-plugin/plugin.json`) and the marketplace
