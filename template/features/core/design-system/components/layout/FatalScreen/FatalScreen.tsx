@@ -1,7 +1,7 @@
 import { View } from 'react-native';
-import { Button } from '@/features/core/design-system/components/Button/Button';
-import { createStyles } from '@/features/core/design-system/components/FatalScreen/FatalScreen.style';
-import { Text } from '@/features/core/design-system/components/Text/Text';
+import { Button } from '@/features/core/design-system/components/controls/Button/Button';
+import { createStyles } from '@/features/core/design-system/components/layout/FatalScreen/FatalScreen.style';
+import { Text } from '@/features/core/design-system/components/text/Text/Text';
 import { useStyles } from '@/features/core/design-system/theme/useStyles';
 
 interface FatalScreenProps {

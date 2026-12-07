@@ -27,9 +27,9 @@ what the app decides on top of them; where the two disagree, this file wins.
 | `core/logger` | `LoggerLive`: `ConsoleLogger` in development, `NoopLogger` in release until a crash reporter Layer replaces it |
 | `core/sqlite` | `SqliteLive` over expo-sqlite (foreign keys on, migrations at open) and `migrations` |
 | `core/query` | `queryClient`, which does not retry app errors |
-| `core/state` | `createStore`, `createSelectors`, `resetAllStores` |
+| `core/state` | `createStore`, `createPersistedStore` (with `KeyValueStorage`), `createSelectors`, `resetAllStores` |
 | `core/translations` | the `en` and `it` catalogs, `useT`, `tr` and the language store; `MessageKey` types every key |
-| `core/design-system` | tokens, the theme, `useStyles` and the shared components (`Screen`, `Text`, `Button`, `TextField`, `Spinner`, `FatalScreen`) |
+| `core/design-system` | tokens, the theme, `useStyles` and the shared components, grouped by role: `controls/` (`Button`, `TextField`), `display/` (`Spinner`), `layout/` (`Screen`, `FatalScreen`), `text/` (`Text`) |
 | `core/testing` | `makeSqliteTestLayer`, `makeTestRuntime`, `makeTestWrapper` |
 | `core/runtime` | the app Layer, the one runtime and the `Register` augmentation |
 
