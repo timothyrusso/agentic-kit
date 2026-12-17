@@ -29,12 +29,13 @@ Fill in `github` and `qa.baseline` in `kit.config.json` before running the plugi
 
 | Script | What it runs |
 | --- | --- |
-| `npm run check` | Biome, ESLint, tsc, the text check, the architecture rules, the catalog checks and jest |
+| `npm run check` | Biome, ESLint, tsc, the text check, the architecture rules, the catalog checks, the decision log and jest |
 | `npm run arch` | The architecture rules alone: dependency-cruiser and the kit's ESLint rules |
 | `npm run arch:fixtures` | `npm run arch` on the fixtures, which must fail with exactly the kit's rules |
 | `npx expo export --platform ios` | The iOS bundle, as CI builds it |
 
-`CLAUDE.md` and `docs/ARCHITECTURE.md` hold the rules and the app's deltas from the kit docs.
+`CLAUDE.md` and `docs/ARCHITECTURE.md` hold the rules and the app's deltas from the kit docs;
+`docs/adr/` holds the decision log.
 
 This repository is generated from `template/` in agentic-kit by `npm run template:sync`; change
 the template there.

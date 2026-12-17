@@ -16,7 +16,8 @@ ESLint plugin, because the repository lints itself with it (`eslint.config.js` l
 ESLint (`lint`), the text guard (`check:text`: no em or en dash anywhere, Markdown included; no
 consuming app name or GitHub project id in `plugin/` or `packages/`), the schema copy
 (`check:schema`), the plugin docs copies (`check:plugin`), dependency-cruiser on `packages/`
-(`check:deps`), `tsc --noEmit` per package (`typecheck`), jest per package and the plugin tests
+(`check:deps`), the kit's own decision log in `docs/adr/` (`check:adr`, which builds `config-presets`
+and runs its CLI), `tsc --noEmit` per package (`typecheck`), jest per package and the plugin tests
 (`test`). Later work adds gates and never weakens one.
 
 ## Conventions

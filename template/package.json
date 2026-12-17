@@ -50,9 +50,10 @@
     "check:i18n": "config-presets check-i18n",
     "check:unused-keys": "config-presets check-unused-keys",
     "check:hooks": "config-presets check-hooks",
+    "check:adr": "config-presets check-adr",
     "test": "jest --passWithNoTests",
     "test:coverage": "jest --coverage --passWithNoTests",
-    "check": "npm run lint && npm run typecheck && npm run check:text && npm run check:arch && npm run check:i18n && npm run check:unused-keys && npm run check:hooks && npm run test",
+    "check": "npm run lint && npm run typecheck && npm run check:text && npm run check:arch && npm run check:i18n && npm run check:unused-keys && npm run check:hooks && npm run check:adr && npm run test",
     "prepare": "lefthook install",
     "arch": "config-presets check-deps && eslint .",
     "arch:fixtures": "node scripts/check-fixtures.mjs"
