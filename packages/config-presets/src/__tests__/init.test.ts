@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { checkAdr } from '../checks/adr.js';
 import { mergeClaudeSettings } from '../init/claudeSettings.js';
 import { type InitFlags, init } from '../init/init.js';
 import { APP_SCRIPTS, planPackageJson } from '../init/packageJson.js';
@@ -85,6 +86,7 @@ describe('init --yes --no-install on a fresh Expo app', () => {
       '.github/workflows/pr-checks.yml',
       '.github/ISSUE_TEMPLATE/feature.yml',
       '.github/ISSUE_TEMPLATE/config.yml',
+      'docs/adr/README.md',
       '.nvmrc',
     ]) {
       expect(existsSync(join(root, file))).toBe(true);
@@ -96,6 +98,15 @@ describe('init --yes --no-install on a fresh Expo app', () => {
     expect(readFileSync(join(root, '.github/ISSUE_TEMPLATE/feature.yml'), 'utf8')).toContain(
       'label: Acceptance criteria',
     );
+  });
+
+  it('writes an empty decision log that passes its own check, and adds check:adr to check', () => {
+    const log = readFileSync(join(root, 'docs/adr/README.md'), 'utf8');
+    expect(log).toContain('| # | Decision | Date | Status |\n| --- | --- | --- | --- |\n\n');
+    expect(checkAdr({ rootDir: root })).toMatchObject({ ok: true, summary: 'PASS: 0 decision record(s) in docs/adr' });
+    const { scripts } = readJson(root, 'package.json');
+    expect(scripts['check:adr']).toBe('config-presets check-adr');
+    expect(scripts.check).toContain('npm run check:adr && npm run test');
   });
 
   it('points tsconfig.json at the preset, adds the @/ alias and the jest types', () => {
@@ -210,6 +221,23 @@ describe('init answers and conflicts', () => {
     expect(lines).toContain('  warning script "lint" already exists and was kept: use --force to replace it');
     expect(readJson(root, 'package.json').scripts.lint).toBe('expo lint');
     expect(readFileSync(join(root, 'index.ts'), 'utf8')).toBe(edited);
+  });
+
+  it('leaves an existing decision log untouched, and adds check:adr', async () => {
+    const log = '# Decisions of acme\n';
+    const root = writeTree({ ...EXPO_APP, 'docs/adr/README.md': log });
+    const { lines } = await runInit(root);
+    expect(lines).toContain('  kept    docs/adr/README.md');
+    expect(readFileSync(join(root, 'docs/adr/README.md'), 'utf8')).toBe(log);
+    expect(readJson(root, 'package.json').scripts['check:adr']).toBe('config-presets check-adr');
+  });
+
+  it('replaces an existing decision log index only with --force', async () => {
+    const root = writeTree({ ...EXPO_APP, 'docs/adr/README.md': '# Decisions of acme\n' });
+    await runInit(root, {}, { force: true });
+    expect(readFileSync(join(root, 'docs/adr/README.md'), 'utf8')).toBe(
+      readFileSync(join(PACKAGE_ROOT, 'templates/adr-index.template.md'), 'utf8'),
+    );
   });
 
   it('fails without a package.json', async () => {
