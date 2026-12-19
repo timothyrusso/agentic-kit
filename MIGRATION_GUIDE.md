@@ -18,7 +18,7 @@ npm run check
 `init` writes `kit.config.json`, `biome.json`, `commitlint.config.cjs`, `lefthook.yml`,
 `eslint.config.mjs` (the kit's recommended config), `.dependency-cruiser.mjs` (the generated
 architecture rules), `jest.config.cjs` (jest-expo), `.github/workflows/pr-checks.yml`, the
-Feature issue template, `.nvmrc`, the tsconfig preset with the `@/*` alias, and
+Feature issue template, the empty decision log index `docs/adr/README.md`, `.nvmrc`, the tsconfig preset with the `@/*` alias, and
 `.claude/settings.json` with the plugin marketplace. It adds the `check` script and installs the
 tools and git hooks. It never overwrites a file without `--force`; a rival config it finds (an
 existing `eslint.config.js`, say) is kept and reported, and you merge by hand.
@@ -77,6 +77,21 @@ holds this app's deltas and wins on conflict.
 
 `npm run check` before every commit.
 ```
+
+### Adding the decision log to an app already on the kit
+
+An app that ran `init` before the kit had a [decision log](AGENTIC_WORKFLOW.md#decision-log) adopts
+it in one change, after bumping the `@timothyrusso/*` packages:
+
+1. Re-run `npx config-presets init --yes`. It writes `docs/adr/README.md` with an empty table and
+   adds the `check:adr` script (`config-presets check-adr`). Files the app already has are kept, so
+   the Feature issue form does not gain its `Decisions` field: copy that field by hand from
+   `node_modules/@timothyrusso/config-presets/github/ISSUE_TEMPLATE/feature.yml`.
+2. Put `npm run check:adr` in the `check` script, before `npm run test`. `init` keeps an existing
+   `check` script, so this is an edit by hand.
+3. `npm run check`.
+
+Decisions taken before the log existed are not backfilled.
 
 ## 3. Make the tooling green before moving code
 
@@ -176,7 +191,8 @@ and re-run the gates.
 After every child:
 
 - `npm run check`: Biome, ESLint with the kit plugin, `tsc --noEmit`, jest, the text check, the
-  architecture check (dependency-cruiser with the generated rules), the i18n and hooks checks.
+  architecture check (dependency-cruiser with the generated rules), the i18n and hooks checks, the
+  decision log check.
 - `npx expo export --platform ios`: the bundle still builds.
 - The child's acceptance criteria.
 

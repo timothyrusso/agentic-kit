@@ -4,6 +4,7 @@ import { dirname } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { checkAdr } from './checks/adr.js';
 import { runDepsCheck } from './checks/deps.js';
 import type { CheckResult } from './checks/files.js';
 import { checkHooks } from './checks/hooks.js';
@@ -26,6 +27,7 @@ const USAGE = `Usage: config-presets <command> [options]
   check-unused-keys    every catalog key is read somewhere
   check-hooks          no hook or memoised component holding a stale language
   check-deps           dependency-cruiser architecture rules (--config <file>)
+  check-adr            decision log in docs/adr: record format, index rows, supersede links
 `;
 
 const out = (line: string) => process.stdout.write(`${line}\n`);
@@ -117,6 +119,8 @@ async function main(argv: readonly string[]): Promise<number> {
       const { values } = parseArgs({ args: [...rest], options: { config: { type: 'string' } } });
       return runDepsCheck({ ...context(), ...(values.config !== undefined ? { configFile: values.config } : {}) }, out);
     }
+    case 'check-adr':
+      return print(checkAdr(context()));
     case undefined:
     case '--help':
     case '-h':

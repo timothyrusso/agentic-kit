@@ -232,6 +232,7 @@ export async function init(options: InitOptions): Promise<number> {
     { to: '.github/workflows/pr-checks.yml', content: template('github/pr-checks.yml') },
     { to: '.github/ISSUE_TEMPLATE/feature.yml', content: template('github/ISSUE_TEMPLATE/feature.yml') },
     { to: '.github/ISSUE_TEMPLATE/config.yml', content: template('github/ISSUE_TEMPLATE/config.yml') },
+    { to: 'docs/adr/README.md', content: template('templates/adr-index.template.md') },
     { to: '.nvmrc', content: () => '22\n' },
   ];
 

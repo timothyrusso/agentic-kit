@@ -93,7 +93,16 @@ describe('plugin manifests', () => {
   it('has the Feature template headings the agents parse', () => {
     const template = parse(read('plugin/templates/ISSUE_TEMPLATE/feature.yml'));
     const labels = template.body.filter(field => field.type !== 'markdown').map(field => field.attributes.label);
-    expect(labels).toEqual(['Description', 'Acceptance criteria', 'Screens affected', 'Out of scope', 'Design link']);
+    expect(labels).toEqual([
+      'Description',
+      'Acceptance criteria',
+      'Screens affected',
+      'Out of scope',
+      'Decisions',
+      'Design link',
+    ]);
+    const decisions = template.body.find(field => field.id === 'decisions');
+    expect(decisions).toMatchObject({ type: 'textarea', validations: { required: false } });
     expect(template.title).toBe('[Feature]: ');
   });
 });

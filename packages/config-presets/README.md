@@ -49,6 +49,7 @@ the `@/` alias without plain comments, and replaces em and en dashes in the root
 | `jest.config.cjs` | `require('@timothyrusso/config-presets/jest')` |
 | `.github/workflows/pr-checks.yml` | copy of [`github/pr-checks.yml`](github/pr-checks.yml) |
 | `.github/ISSUE_TEMPLATE/feature.yml`, `config.yml` | the Feature issue template the agents parse, synced from the plugin's `templates/ISSUE_TEMPLATE/` |
+| `docs/adr/README.md` | the decision log index with an empty table, copy of [`templates/adr-index.template.md`](templates/adr-index.template.md) |
 | `.nvmrc` | `22` |
 | `tsconfig.json` | `extends` the preset, plus the `@/*` path for Metro and Jest |
 | `.claude/settings.json` | the deny list, the `agent-device` allow and the kit's marketplace, merged |
@@ -67,12 +68,14 @@ check:arch         config-presets check-deps
 check:i18n         config-presets check-i18n
 check:unused-keys  config-presets check-unused-keys
 check:hooks        config-presets check-hooks
+check:adr          config-presets check-adr
 test               jest --passWithNoTests
 check              all of the above
 ```
 
-The catalog checks print `SKIP` until `kit.config.json` has an `i18n` section, and `check:arch`
-passes with a note until `featuresRoot` or `appRoot` exists, so `check` never needs editing.
+The catalog checks print `SKIP` until `kit.config.json` has an `i18n` section, `check:arch` passes
+with a note until `featuresRoot` or `appRoot` exists, and `check:adr` while there is no `docs/adr/`,
+so `check` never needs editing.
 
 ## Presets
 
@@ -107,6 +110,10 @@ problem.
   component calling `tr()` instead of `useT()`.
 - `check-deps [--config <file>]`: runs the app's dependency-cruiser over `featuresRoot` and
   `appRoot` with the generated architecture rules.
+- `check-adr`: the decision log in `docs/adr/`. Every record is `NNNN-*.md` with a unique number, a
+  matching `# NNNN:` title, its `Status` and `Date` lines and its three sections; the index
+  `README.md` has a row per record with the same status; and a superseded record and the one that
+  replaces it name each other. The formats are in the kit's `AGENTIC_WORKFLOW.md` ("Decision log").
 
 ## Loader
 

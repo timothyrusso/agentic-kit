@@ -1,3 +1,4 @@
+export { type AdrCheckOptions, checkAdr } from './checks/adr.js';
 export { type DepsCheckOptions, planDepsCheck, runDepsCheck } from './checks/deps.js';
 export type { CheckResult } from './checks/files.js';
 export { checkHooks } from './checks/hooks.js';

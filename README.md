@@ -23,7 +23,7 @@ kit 0.1.0 or later.
 
 1. At the app root, run `npx @timothyrusso/config-presets init` (or `init --yes` for the
    defaults). It writes `kit.config.json` and the Biome, commitlint, lefthook, tsconfig, Jest,
-   ESLint, dependency-cruiser, CI and Claude Code settings files, adds the `check` script, and
+   ESLint, dependency-cruiser, CI and Claude Code settings files and an empty decision log, adds the `check` script, and
    installs the tools and git hooks. See the
    [config-presets README](packages/config-presets/README.md).
 2. `npm run check`.
@@ -54,9 +54,9 @@ problem at once, for example `missing required field "projectName"`.
 
 Node 22 (`.nvmrc`). `npm install`, then:
 
-- `npm run check`: Biome, ESLint, the text guard, schema and plugin sync, `tsc --noEmit`, Jest per
-  package and the plugin tests (`tests/plugin/`: the workflow run with stubbed agents, the
-  write-issue script, the manifests).
+- `npm run check`: Biome, ESLint, the text guard, schema and plugin sync, the decision log
+  ([`docs/adr/`](docs/adr/README.md)), `tsc --noEmit`, Jest per package and the plugin tests
+  (`tests/plugin/`: the workflow run with stubbed agents, the write-issue script, the manifests).
 - `npm run sync:plugin-docs`: copies the root docs into `plugin/docs/` and the Feature issue
   template into `config-presets`; `check` fails when a copy drifts. See the
   [plugin README](plugin/README.md).

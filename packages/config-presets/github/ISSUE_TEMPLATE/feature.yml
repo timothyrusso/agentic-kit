@@ -53,6 +53,20 @@ body:
     validations:
       required: false
 
+  - type: textarea
+    id: decisions
+    attributes:
+      label: Decisions
+      description: Design decisions settled while writing this issue, one block each. Only what changes the design, a convention or a trade-off.
+      placeholder: |
+        #### <Short title>
+        - **Context:** ...
+        - **Decision:** ...
+        - **Consequences:** ...
+        - **Supersedes:** 0003
+    validations:
+      required: false
+
   - type: input
     id: design-link
     attributes:

@@ -88,10 +88,85 @@ checkout of the kit: `claude --plugin-dir <path to agentic-kit>/plugin`.
 ### 4. The app's own docs
 
 Every agent reads the kit docs shipped in the plugin (`${CLAUDE_PLUGIN_ROOT}/docs/`), then the
-app's `docs/ARCHITECTURE.md` (its deltas; they win on conflict) and `CLAUDE.md`. The app's
+app's `docs/ARCHITECTURE.md` (its deltas; they win on conflict) and `CLAUDE.md`. They also read
+`docs/adr/README.md`, the index of the [decision log](#decision-log), when it exists. The app's
 `CLAUDE.md` must say that commits carry no `Co-Authored-By` trailer: that line overrides the
 harness default. Each app commits `.claude/agent-memory/` for the QA agents' lessons (see the
 plugin's `agent-memory/README.md`).
+
+## Decision log
+
+Design decisions are kept in the repository as Architecture Decision Records (ADRs), so the next
+agent can tell a deliberate choice from an accident and does not quietly undo it.
+
+### The convention
+
+- **One file per decision** in `docs/adr/`, named `NNNN-short-title.md`: four digits, the next free
+  number, a lower-case hyphenated title.
+- **The bar.** A record is for a decision that changes the design, a convention or a trade-off.
+  Scope and product tuning stay in the issue.
+- **Never deleted, never renumbered** once on the default branch. A decision that replaces an older
+  one gets a new record. A decision that changes only part of an older one is also a new record: it
+  supersedes the old record and restates the whole decision, so the binding text for a topic is
+  always in exactly one `Accepted` record. There is no partial amendment.
+- **What binds.** A record is history. Only the `## Decision` section of an `Accepted` record is
+  binding, and a name it mentions (file, symbol, script) is verified by search before it is relied
+  on.
+- **Who writes one.** A record is written only for a decision settled with the human during
+  grilling. An agent working unattended may propose a decision in its report and never writes a
+  record on its own. The reason is volume: a log that agents fill freely turns into a list of
+  tuning notes nobody reads.
+
+### Record format
+
+```markdown
+# 0003: Short title of the decision
+
+- **Status:** Accepted
+- **Date:** 2026-12-13
+- **Supersedes:** 0001
+
+## Context
+
+Why a decision was needed, which options were considered, and why the chosen one won.
+
+## Decision
+
+What was decided, as rules an agent can follow.
+
+## Consequences
+
+What it costs and what follows from it.
+```
+
+- The first line is `# NNNN: <title>`, with the same number as the file name.
+- `Status` is exactly `Accepted` or `Superseded by NNNN`, always a single number.
+- `Date` is `YYYY-MM-DD`.
+- `Supersedes` is optional. It holds one number, or a comma-separated list (`0001, 0004`) when the
+  record replaces several older ones. Every record it names is set to `Superseded by NNNN`.
+- `## Context` carries the whole why: the reason a decision was needed, the options that were
+  considered, and why the chosen one won over the others. The rejected options are named so that
+  nobody proposes them again without new information.
+- `## Decision` stays pure rules, with no rationale in it.
+
+### Index format
+
+`docs/adr/README.md` has a title, two lines saying what the log is and when to add a record, this
+table with one row per record in number order, and a short "How to add a decision" list. A record
+and its row land in the same change, and the row repeats the record's status:
+
+```markdown
+| # | Decision | Date | Status |
+| --- | --- | --- | --- |
+| [0001](0001-short-title.md) | One line stating the decision | 2026-12-13 | Accepted |
+```
+
+### The check
+
+`npm run check:adr` (`config-presets check-adr`, part of `npm run check`) fails on a record or an
+index that breaks these formats, on a record with no row or a row with no record, and on a
+supersede link that only one of the two records declares. It passes with a note when there is no
+`docs/adr/`. `config-presets init` writes the empty index.
 
 ## The pieces
 

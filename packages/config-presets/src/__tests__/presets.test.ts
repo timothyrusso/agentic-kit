@@ -113,7 +113,11 @@ describe('presets', () => {
 describe('template file names', () => {
   it('are never ones ESLint, dependency-cruiser, Biome, Jest or commitlint would pick up as a config', () => {
     const names = readdirSync(join(PACKAGE_ROOT, 'templates'));
-    expect(names.sort()).toEqual(['dependency-cruiser.template.mjs', 'eslint.config.template.mjs']);
+    expect(names.sort()).toEqual([
+      'adr-index.template.md',
+      'dependency-cruiser.template.mjs',
+      'eslint.config.template.mjs',
+    ]);
     const discovered = /^(eslint\.config|\.dependency-cruiser|biome|jest\.config|commitlint\.config|lefthook)\.[a-z]+$/;
     expect(names.filter(name => discovered.test(name))).toEqual([]);
   });
