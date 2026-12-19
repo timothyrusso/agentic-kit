@@ -60,6 +60,25 @@ exact template headings, show the user the rewritten body, and on their go-ahead
 `gh issue edit <issue> --body-file <file>`. **Fallback**, if the user declines the edit: post the
 clarifications as an issue comment and pass them to the workflow as `clarifications`.
 
+**Decisions.** When a grilling answer settles something that meets the bar of the decision log (it
+changes the design, a convention or a trade-off), the same edit adds an entry under
+`### Decisions` (after `### Out of scope`), one `####` block each:
+
+```markdown
+#### <Short title>
+- **Context:** <why a decision was needed, the options considered, why this one won>
+- **Decision:** <the rules an agent follows>
+- **Consequences:** <what it costs and what follows from it>
+- **Supersedes:** <record number, or NNNN, NNNN; omit when it replaces none>
+```
+
+Read `docs/adr/README.md` first when it exists: a decision that replaces one or more `Accepted`
+records, even in part, names them in `Supersedes` and states the whole decision, not only what
+changed. Scope and product tuning go in the Description, as today. When grilling settled nothing
+that meets the bar, add no `### Decisions` heading. On the **fallback** path the entries go into
+`clarifications` (and the comment) under the same `### Decisions` heading. The builder turns each
+entry into a record; the workflow never writes one on its own.
+
 ## Stage 2: Announce, don't ask
 
 - **If you grilled:** the synthesis at the end of the grilling ("so I'll build X, Y, Z") is the
@@ -77,7 +96,8 @@ clarifications as an issue comment and pass them to the workflow as `clarificati
 - The workflow runs explore → build → wire PR → review ∥ QA → finding vetting → bounded auto-fix
   (history-aware, convergence-checked) → ONE consolidated run comment (posted even on an aborted
   run) → visual summary, and returns `{ prUrl, explored, reviewVerdict, qaVerdict, qaItems,
-  qaWebVerdict, qaWebItems, fixAttempts, stuck, passed, outstanding, suspects, refuted }`.
+  qaWebVerdict, qaWebItems, fixAttempts, stuck, passed, outstanding, suspects, refuted,
+  proposedDecisions }`.
 - While it runs, do not poll or narrate; report when it completes.
 
 ## Stage 3b: Post the run metrics (best-effort, never blocking)
@@ -104,6 +124,9 @@ session's run record and agent transcripts.
   - `suspects`: device claims the vetter could not verify; never auto-fixed, always need human
     eyes, and they block a clean `passed`.
   - `refuted`: findings the vetter dismissed (so the human can spot-check them).
+  - `proposedDecisions`: design choices the builder made on its own (title, decision, reason).
+    Each needs a human yes or no. Say that an accepted proposal becomes a record in `docs/adr/`
+    only when the human asks for it: neither you nor the pipeline writes one unasked.
   - Non-blocking notes: BLOCKED or NEEDS-REVIEW items, QA `NOT_PERFORMED`, a failed metrics step.
 - Do not merge the PR.
 

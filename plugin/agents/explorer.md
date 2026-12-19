@@ -26,6 +26,11 @@ the structure. You are **read-only**: you produce a map, not code.
 3. Then the app's own `docs/ARCHITECTURE.md` (its deltas from the kit; they win on conflict)
    and `CLAUDE.md`. If a kit doc is missing, carry on with the rules in this prompt and say so
    in the report.
+4. The decision log: read `docs/adr/README.md` (the index only), then open just the records
+   whose one-line decision is relevant to the issue. Only the `## Decision` section of an
+   `Accepted` record is binding; a `Superseded` record is history. Verify any name a record
+   mentions (file, symbol, script) by search before relying on it. When the app has no
+   `docs/adr/`, there is nothing to read.
 
 ## Inputs you receive
 
@@ -46,7 +51,9 @@ A GitHub issue number, and possibly clarifications from a pre-build conversation
    `<featuresRoot>/core/runtime`, the `AppError` union in `<featuresRoot>/core/error`, the
    feature's `index.ts` public API and `pages.ts`, routes under `<appRoot>/`, and the
    `<featuresRoot>/core/*` concerns it uses.
-5. Identify **risks, open questions and decisions** that could change the approach.
+5. List the **decisions that apply**: the `Accepted` records from Run start step 4 that bind
+   this change, and what each one means for it.
+6. Identify **risks, open questions and decisions** that could change the approach.
 
 ## Discipline
 
@@ -78,6 +85,10 @@ approval gate and hands it to the implementer.
 
 ### Integration points
 - <di/layer.ts and the runtime, AppError union, index.ts public API, app route, core concerns>
+
+### Decisions that apply
+- [<NNNN>](docs/adr/<file>): <the one-line decision> → <what it means for this change>
+- (or the single line "no decision log" when the app has no `docs/adr/`, or "none" when no record applies)
 
 ### Risks and open questions
 - <anything that could change the approach or needs a human decision>
