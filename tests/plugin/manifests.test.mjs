@@ -90,6 +90,15 @@ describe('plugin manifests', () => {
     for (const path of readers) expect(read(path)).toContain('kit.config.json');
   });
 
+  it('wires the decision log into the agents that read or write it', () => {
+    for (const agent of ['explorer', 'feature-builder', 'code-reviewer']) {
+      expect(read(`plugin/agents/${agent}.md`)).toContain('docs/adr');
+    }
+    expect(read('plugin/skills/write-issue/SKILL.md')).toContain('### Decisions');
+    expect(read('plugin/skills/implement-issue/SKILL.md')).toContain('### Decisions');
+    expect(read('plugin/skills/docs-audit/SKILL.md')).toContain('docs/adr/');
+  });
+
   it('has the Feature template headings the agents parse', () => {
     const template = parse(read('plugin/templates/ISSUE_TEMPLATE/feature.yml'));
     const labels = template.body.filter(field => field.type !== 'markdown').map(field => field.attributes.label);

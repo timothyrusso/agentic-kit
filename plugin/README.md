@@ -39,12 +39,16 @@ plugin or the app. Skills are invoked as
    with `[Feature]: ` in the title, the `enhancement` label when `github.labels` lists it, and adds
    it to the board with its Status set to `github.statusOptions.todo`. `/write-issue --dry-run`
    prints the issue and the board and labels it would use, and creates nothing. `--yes` takes the
-   arguments as the agreed brief (for agents and headless sessions).
+   arguments as the agreed brief (for agents and headless sessions). A design decision settled in
+   the interview goes under `### Decisions`, in the entry format of the decision log.
 2. `/implement-issue <n>` judges the issue, grills only when needed, then runs the workflow:
    explore, build (a PR from `feature/<n>`), wire the PR (assignee, board, status in progress),
    code review in parallel with device and web QA, one vetter per blocking finding, a bounded fix
    loop, one consolidated run comment, and a visual summary of the QA screenshots. Then it posts
-   the run metrics and runs `/triage-pr` on the bot reviews.
+   the run metrics and runs `/triage-pr` on the bot reviews. When the app has `docs/adr/`, the
+   builder writes one record per `### Decisions` entry and only proposes the decisions it made on
+   its own: they come back as `proposedDecisions`, under "Needs attention" in the run comment, for
+   a human yes or no. The explorer and the code reviewer read the log.
 3. Headless: call the workflow directly with `{ issue, kitConfig, ... }`; see its `meta.whenToUse`.
 
 ## `kit.config.json` fields the plugin reads
