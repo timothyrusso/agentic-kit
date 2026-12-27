@@ -6,11 +6,11 @@ interface ItemDraftState {
   readonly clear: () => void;
 }
 
-const itemDraftStore = createStore<ItemDraftState>(set => ({
+/** The name typed into the add form, kept while the user navigates away and back. */
+export const useItemDraftStore = createStore<ItemDraftState>(set => ({
   name: '',
   setName: name => set({ name }),
   clear: () => set({ name: '' }),
 }));
 
-/** The name typed into the add form, kept while the user navigates away and back. */
-export const useItemDraftStore = createSelectors(itemDraftStore);
+export const itemDraftSelectors = createSelectors(useItemDraftStore);
