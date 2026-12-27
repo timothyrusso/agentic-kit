@@ -73,6 +73,14 @@ describe('plugin manifests', () => {
     }
   });
 
+  it('lets an agent start implement-issue, only for an issue the user chose', () => {
+    const path = 'plugin/skills/implement-issue/SKILL.md';
+    const meta = frontmatter(path);
+    expect(meta['disable-model-invocation']).toBeUndefined();
+    expect(meta.description).toContain('only for an issue the user chose in this conversation');
+    expect(read(path)).toContain('**The user picks the issue.**');
+  });
+
   it('dispatches only agents the plugin ships', () => {
     const types = [...pipelineSource().matchAll(/'agentic-kit:([a-z-]+)'/g)].map(match => `${match[1]}.md`);
     expect(types.length).toBeGreaterThan(0);
