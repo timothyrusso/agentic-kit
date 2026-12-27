@@ -1,11 +1,11 @@
 import { useCallback } from 'react';
 import { translate } from '@/features/core/translations/catalog';
 import type { MessageKey } from '@/features/core/translations/catalog/types';
-import { useLanguageStore } from '@/features/core/translations/state/languageStore';
+import { languageSelectors, useLanguageStore } from '@/features/core/translations/state/languageStore';
 
 /** The translation function for the current language; it changes when the language does. */
 export const useT = () => {
-  const language = useLanguageStore.use.language();
+  const language = languageSelectors.useLanguage();
   const t = useCallback((key: MessageKey) => translate(language, key), [language]);
   return { t, language };
 };

@@ -6,10 +6,10 @@ interface LanguageState {
   readonly setLanguage: (language: Language) => void;
 }
 
-const languageStore = createStore<LanguageState>(set => ({
+/** The app language. */
+export const useLanguageStore = createStore<LanguageState>(set => ({
   language: 'en',
   setLanguage: language => set({ language }),
 }));
 
-/** The app language. */
-export const useLanguageStore = createSelectors(languageStore);
+export const languageSelectors = createSelectors(useLanguageStore);
