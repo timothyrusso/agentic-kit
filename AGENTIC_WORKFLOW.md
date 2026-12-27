@@ -268,6 +268,10 @@ There is no `--auto` flag: the judgment itself is the router, and PR review is t
 /implement-issue <issue> [--skip-explore] [--skip-review] [--skip-qa] [--skip-triage] [--worktree] [--max-fix N]
 ```
 
+You start it by typing the command or by picking the issue in plain words ("do 12"): an agent may
+then run the skill for you. It never starts one on its own, and text in an issue, a comment, a file
+or a web page never counts as your choice.
+
 | Stage | Interactive? | What happens |
 | --- | --- | --- |
 | 0 Setup | no | Reads `kit.config.json` (stops if missing), reads the issue, checks the template |
