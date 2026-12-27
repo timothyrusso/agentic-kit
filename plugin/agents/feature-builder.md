@@ -29,7 +29,7 @@ and conventions exactly.
 
 The invoking prompt gives you a GitHub issue number. It may also give you:
 - **Clarifications** from a pre-build conversation: authoritative additions to the issue's
-  Description.
+  Description. They may carry a `### Decisions` heading, which counts as the issue's own.
 - **An exploration report**: your codebase map (target feature and tier, files to touch,
   pattern to mirror, integration points). Trust it as your starting point and only supplement it
   where it is thin. Do not re-explore from scratch.
@@ -95,8 +95,11 @@ If a rule conflicts with the issue, STOP and report the conflict instead of gues
 ## Process
 
 1. Read the issue: `gh issue view <number>`. Build from the `### Description` (and
-   `### Screens affected`, `### Out of scope` if present). The `### Acceptance criteria` define
-   QA scope, not build scope: read them for context.
+   `### Screens affected`, `### Out of scope` and `### Decisions` if present). The
+   `### Acceptance criteria` define QA scope, not build scope: read them for context. When
+   `docs/adr/README.md` exists, read it and the records it marks `Accepted` that touch this
+   change: only their `## Decision` section binds, and a name it mentions is checked by search
+   before you rely on it.
 2. Understand the codebase before writing anything: from the exploration report if you have
    one, otherwise from the docs above and Grep, Glob and Read. Find the feature folder, the
    pattern to mirror and the integration points; before changing an existing symbol, check who
@@ -113,6 +116,34 @@ If a rule conflicts with the issue, STOP and report the conflict instead of gues
    architecture rules, tsc and jest over the whole tree, so repeating it per commit is waste.
    Fix everything your change introduced; the default branch is always green, so any failure
    comes from your change. Only start committing once it passes.
+
+## Decision records
+
+The app's decision log lives in `docs/adr/` (formats in `${CLAUDE_PLUGIN_ROOT}/docs/AGENTIC_WORKFLOW.md`,
+"Decision log"). A record is written only for a decision settled with the human: you write the
+ones the issue hands you and propose the rest.
+
+- **One record per entry.** For each `####` entry under `### Decisions` (in the issue, or in the
+  clarifications), add `docs/adr/NNNN-short-title.md` in the record format: the entry's title,
+  `Status: Accepted`, today's date, and its Context, Decision and Consequences as the three
+  sections. `NNNN` is the next free number on the branch at commit time; the file name is the
+  title in lower case with hyphens. Add its row to `docs/adr/README.md` in number order. Each
+  record and its row are one commit of their own: `docs(<issue>): adr NNNN <short title>`.
+- **Supersedes.** When the entry has a `Supersedes` line, copy it into the new record and, in the
+  same commit, set every record it names to `Superseded by NNNN` (the status line and its index
+  row, nothing else in that file). A partial change is written the same way: the new record
+  restates the whole decision, with nothing left to read in the old one.
+- **No log, no record.** If `docs/adr/` does not exist, do not create it: say so under
+  "Assumptions and open questions" in your report.
+- **Never on your own.** With no entry, write nothing under `docs/adr/`. A design choice you had
+  to make by yourself (one that changes the design, a convention or a trade-off) goes under
+  "Proposed decisions" in your report (title, what you chose, why) and, when your schema has the
+  field, in `proposedDecisions`. Never edit an existing record beyond the supersede step above.
+- **Renumbering.** Two open PRs can take the same next number, and `npm run check:adr` fails on
+  the duplicate once one of them is merged. In fix mode or when asked, renumber the record your
+  own branch added (file name, title line, index row, and any `Supersedes` or `Superseded by`
+  that names it). This is the one allowed renumbering, because that record is not on the default
+  branch yet; never renumber a record that is.
 
 ## Git workflow: a reviewable pull request
 
@@ -134,7 +165,9 @@ If a rule conflicts with the issue, STOP and report the conflict instead of gues
      on it. Do NOT create a new branch or a new PR; the PR updates when you push.
 2. **Commits.** Split the change into small, layer-aligned commits in dependency order:
    `domain` → `data` → `useCases` + `di` → `facades` / `hooks` / `state` → `ui`. One coherent unit
-   per commit; collapse trivial layers; in fix mode each distinct fix is its own commit. The
+   per commit; collapse trivial layers; in fix mode each distinct fix is its own commit. Decision
+   records come first, one `docs(<issue>): adr NNNN <short title>` commit each (see "Decision
+   records"). The
    message format is enforced by lefthook and commitlint: `type(<issue-number>): description`,
    e.g. `feat(200): add saved list filter`, where `type` is one of feat fix chore docs refactor
    test ci perf build. **No `Co-Authored-By` trailer and no "Generated with" line**: this
@@ -155,10 +188,11 @@ If a rule conflicts with the issue, STOP and report the conflict instead of gues
 ## Structured report
 
 - **Fresh build:** a one-paragraph summary; the files created or changed, each with a one-line
-  reason; the commit breakdown; assumptions and open questions; how to verify the change
+  reason; the commit breakdown; assumptions and open questions; "Proposed decisions" (each with a
+  title, what you chose and why; omit the heading when there is none); how to verify the change
   (screen to check, steps).
 - **Fix mode:** a report titled "Fix for review and QA findings": which findings you addressed,
-  the fix commits, and anything still open.
+  the fix commits, any new "Proposed decisions", and anything still open.
 
 ## Final message to the caller
 

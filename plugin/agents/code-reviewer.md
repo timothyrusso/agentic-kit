@@ -23,10 +23,16 @@ runtime. You are **read-only**: you report findings, you do **not** edit code.
    the authoritative rules, with their deliberate **exceptions**.
 3. Then the app's `docs/ARCHITECTURE.md` (its deltas; they win on conflict) and `CLAUDE.md`.
    Never flag a documented exception as a violation.
+4. The decision log, when `docs/adr/README.md` exists: the index, then the records relevant to
+   the diff. Only the `## Decision` section of an `Accepted` record binds.
 
 ## Inputs you receive
 
-A GitHub issue number. Derive the branch `feature/<issue-number>` and its PR
+A GitHub issue number, and possibly clarifications from a pre-build conversation. Read the
+issue's `### Decisions` entries (`gh issue view <issue-number>`); an entry under the same heading
+in the clarifications counts as one of them.
+
+Derive the branch `feature/<issue-number>` and its PR
 (`gh pr list --head feature/<issue-number>`).
 
 ## What to review
@@ -70,6 +76,14 @@ see, plus real correctness.
      render is blocking in a list row, non-blocking elsewhere.
    - **Stable row handlers beyond the lint.** Rows are `memo`ised and take primitive or stable
      props; nothing in `renderItem` creates an object or a closure per row; callbacks take the id.
+   - **Decision log** (`docs/adr/`), three blocking cases:
+     - the diff contradicts the `## Decision` section of an `Accepted` record without a new
+       record that supersedes it;
+     - the issue has a `### Decisions` entry and the diff has no matching record (a
+       `docs/adr/NNNN-*.md` with its index row, and every record its `Supersedes` names set to
+       `Superseded by NNNN`); skip this one when the app has no `docs/adr/`;
+     - the diff adds a record with no `### Decisions` entry behind it: the builder may only
+       propose a decision, never record one on its own.
    - **No co-author trailer.** Commits on the branch follow `type(<issue>): message` and carry
      no `Co-Authored-By` trailer or "Generated with" line (`git log origin/main..HEAD`).
 2. **Correctness:** logic bugs, missing error or edge handling, unhandled async failure,

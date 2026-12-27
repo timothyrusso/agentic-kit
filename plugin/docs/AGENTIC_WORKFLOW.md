@@ -168,6 +168,44 @@ index that breaks these formats, on a record with no row or a row with no record
 supersede link that only one of the two records declares. It passes with a note when there is no
 `docs/adr/`. `config-presets init` writes the empty index.
 
+### How the pipeline uses it
+
+In an app with no `docs/adr/` every step below is skipped and a run behaves as before.
+
+1. **Grilling writes the decision into the issue.** When an answer in `/write-issue` or
+   `/implement-issue` settles something that meets the bar, the skill adds an entry under
+   `### Decisions` in the issue body (after `### Out of scope`), one `####` block each, approved
+   with the rest of the body. Its `Supersedes` names the records it replaces, even in part, and
+   the entry then states the whole decision. When the user declines the issue edit, the entries
+   travel in the workflow's `clarifications` under the same heading. No heading when nothing
+   meets the bar:
+
+   ```markdown
+   #### <Short title>
+   - **Context:** ...
+   - **Decision:** ...
+   - **Consequences:** ...
+   - **Supersedes:** 0003
+   ```
+
+2. **The builder writes the record.** feature-builder turns each entry into
+   `docs/adr/NNNN-short-title.md` and its index row, with the next free number on the branch, in a
+   commit of its own (`docs(<issue>): adr NNNN <short title>`), and marks every record the entry
+   supersedes. With no entry it writes nothing under `docs/adr/`: a design choice it made on its
+   own is returned as a **proposed decision**, and it never creates a missing `docs/adr/`. When
+   two open PRs took the same number, the builder renumbers the record its own branch added, the
+   one renumbering allowed, since that record is not on the default branch yet.
+3. **The run relays the proposals.** The run comment lists each one under "Needs attention" as
+   `proposed decision, needs a human yes or no`, the workflow returns them as `proposedDecisions`,
+   and `/implement-issue` relays them. They never affect `passed`, and an accepted proposal becomes
+   a record only when the human asks for it.
+4. **The explorer and the reviewer read the log.** The explorer reads the index, opens the
+   relevant records and reports the "Decisions that apply" (or "no decision log"). The code
+   reviewer blocks a diff that contradicts an `Accepted` decision without superseding it, an
+   issue entry with no matching record, and a record with no entry behind it.
+5. **`docs-audit`** flags an `Accepted` record that names something no longer in the code
+   (suspect) and a doc citing a record number with no file (stale).
+
 ## The pieces
 
 | Piece | Plugin path | Role |
@@ -233,11 +271,11 @@ There is no `--auto` flag: the judgment itself is the router, and PR review is t
 | Stage | Interactive? | What happens |
 | --- | --- | --- |
 | 0 Setup | no | Reads `kit.config.json` (stops if missing), reads the issue, checks the template |
-| 1 Judge | only on doubts | Two lenses: is it clear enough to build, and is it a good idea. Doubts with teeth start `grilling`; the answers are folded back into the issue body with your approval |
+| 1 Judge | only on doubts | Two lenses: is it clear enough to build, and is it a good idea. Doubts with teeth start `grilling`; the answers are folded back into the issue body with your approval, a settled design decision as a `### Decisions` entry ([decision log](#how-the-pipeline-uses-it)) |
 | 2 Announce | no | States its reading and proceeds without waiting: interrupt if it is wrong |
 | 3 Delegate | no | Runs the workflow with `{ issue, kitConfig, ...overrides }` |
 | 3b Metrics | no | Posts the run metrics comment |
-| 4 Report | no | PR link, verdicts, fix rounds, anything outstanding. Never merges |
+| 4 Report | no | PR link, verdicts, fix rounds, anything outstanding, the builder's proposed decisions. Never merges |
 | 5 Triage | only on judgment calls | Runs `/triage-pr` on the PR, announced, not asked |
 
 Flags are overrides; the defaults live in the workflow. `--skip-triage` is the one skill-local
@@ -281,6 +319,10 @@ gate-free: clarification happens before it, approval at PR review.
 - **Convergent fix loop.** Up to `maxFix` rounds, each fingerprinted; a round that reproduces an
   earlier findings set stops the loop with `stuck: true`. Later rounds are told what already
   failed and which findings `[PERSISTS]`.
+- **Decisions.** The builder records each `### Decisions` entry of the issue (or of
+  `clarifications`) and returns any decision it made on its own as `proposedDecisions`, listed
+  under "Needs attention" in the run comment, proposals from fix rounds included. They never
+  affect `passed`.
 - **Device readiness.** qa-engineer pins one device (a physical device, else a booted or bootable
   iOS simulator, else an Android emulator, else `QA NOT PERFORMED`) and skips the native build
   when the diff is JS-only on a warm device.
@@ -299,7 +341,7 @@ gate-free: clarification happens before it, approval at PR review.
 | `maxFix` | `2` | Fix round cap |
 
 It returns `{ prUrl, explored, reviewVerdict, qaVerdict, qaItems, qaWebVerdict, qaWebItems,
-fixAttempts, stuck, passed, outstanding, suspects, refuted }`. A lane that did not run reads
+fixAttempts, stuck, passed, outstanding, suspects, refuted, proposedDecisions }`. A lane that did not run reads
 `'skipped'`.
 
 CI gates every PR regardless: the app's `pr-checks.yml` from `config-presets` runs commitlint,

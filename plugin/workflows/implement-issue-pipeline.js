@@ -3,7 +3,7 @@ export const meta = {
   description:
     'The issue implementation pipeline (single encoding): explore, build, wire PR, review with runtime QA in parallel, finding vetting, bounded auto-fix, one consolidated run comment, visual summary. Every app-specific value comes from kit.config.json. Gate-free: any clarify or grill conversation happens in the /implement-issue skill BEFORE this launches; approval happens at PR review.',
   whenToUse:
-    'Launched by the /implement-issue skill after its interactive judgment, or invoked directly (headless or batch) on a crisp, pre-approved issue. Args: { issue, kitConfig?, explore?, review?, qa?, qaTargets?, worktree?, maxFix?, clarifications?, explorerReport? }.',
+    'Launched by the /implement-issue skill after its interactive judgment, or invoked directly (headless or batch) on a crisp, pre-approved issue. Args: { issue, kitConfig?, explore?, review?, qa?, qaTargets?, worktree?, maxFix?, clarifications?, explorerReport? }. Returns proposedDecisions (decisions the builder made on its own) for a human yes or no.',
   phases: [
     { title: 'Config', detail: 'read kit.config.json when the caller did not pass kitConfig' },
     { title: 'Explore', detail: 'explorer maps the issue onto the architecture (default on)' },
@@ -146,6 +146,19 @@ const BUILD_SCHEMA = {
     prUrl: { type: 'string' },
     summary: { type: 'string' },
     report: { type: 'string' },
+    proposedDecisions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          title: { type: 'string' },
+          decision: { type: 'string' },
+          reason: { type: 'string' },
+        },
+        required: ['title', 'decision', 'reason'],
+      },
+    },
   },
   required: ['prUrl', 'summary', 'report'],
 };
@@ -244,6 +257,22 @@ const VISUAL_SCHEMA = {
   required: ['published', 'commentAction', 'note'],
 };
 
+/**
+ * DECISIONS: design choices the builder made on its own. It never writes a record for them (only
+ * a human-settled `### Decisions` entry becomes one), so they are only relayed, and never affect
+ * `passed`.
+ */
+const proposedDecisions = [];
+
+function collectProposals(result) {
+  const list = result && Array.isArray(result.proposedDecisions) ? result.proposedDecisions : [];
+  for (const d of list) {
+    if (d && typeof d.title === 'string' && typeof d.decision === 'string') {
+      proposedDecisions.push({ title: d.title, decision: d.decision, reason: typeof d.reason === 'string' ? d.reason : '' });
+    }
+  }
+}
+
 /** REPORTING: the ONE consolidated PR comment. */
 function clip(text, max) {
   const s = typeof text === 'string' ? text : '';
@@ -273,6 +302,8 @@ function buildFinalComment() {
   if (stuck) attention.push('- fix loop stopped early: no progress between rounds');
   if (vetted.refuted.length > 0)
     attention.push(`- ${vetted.refuted.length} finding(s) refuted by vetting: spot-check them in the Vetting section`);
+  for (const d of proposedDecisions)
+    attention.push(`- proposed decision, needs a human yes or no: ${clip(d.title, 120)}: ${clip(d.decision, 300)}`);
 
   const vetLines = [];
   for (const f of vetted.confirmed) vetLines.push(`- CONFIRMED [${f.source}] ${clip(f.text, 300)}\n  - ${clip(f.vetReason, 300)}`);
@@ -592,9 +623,11 @@ const explorerBlock = explorerReport
   ? `\n\nExploration report (use it as your codebase map; do not re-explore from scratch):\n${explorerReport}`
   : '';
 
-const buildPrompt = `Implement GitHub issue #${issue} for ${projectName}, following your full process: read the issue, obey the architecture and Effect rules, verify with \`npm run check\` (once, before the commit sequence), create branch feature/${issue} linked to the issue (\`gh issue develop\`, per your Git workflow), commit in small layer-aligned commits, and open the PR with an empty body. Do NOT post any PR comment. Return the PR URL, a one-line summary, and your full structured report markdown as \`report\`.${clarificationsBlock}${explorerBlock}`;
+const buildPrompt = `Implement GitHub issue #${issue} for ${projectName}, following your full process: read the issue, obey the architecture and Effect rules, verify with \`npm run check\` (once, before the commit sequence), create branch feature/${issue} linked to the issue (\`gh issue develop\`, per your Git workflow), commit in small layer-aligned commits, and open the PR with an empty body. Write a decision record only for a \`### Decisions\` entry of the issue or of the clarifications, per your Decision records section, and return any design decision you made on your own as \`proposedDecisions\` (title, decision, reason) instead of recording it. Do NOT post any PR comment. Return the PR URL, a one-line summary, and your full structured report markdown as \`report\`.${clarificationsBlock}${explorerBlock}`;
 
-const reviewPrompt = `Review the change on branch feature/${issue} (issue #${issue} of ${projectName}) per your process. Do NOT post any PR comment. Return your verdict (PASS or CHANGES-REQUESTED), the list of blocking findings (empty if none), and your full review report markdown as \`report\`.`;
+const reviewPrompt = `Review the change on branch feature/${issue} (issue #${issue} of ${projectName}) per your process. Do NOT post any PR comment. Return your verdict (PASS or CHANGES-REQUESTED), the list of blocking findings (empty if none), and your full review report markdown as \`report\`.${
+  clarifications ? ` A \`### Decisions\` entry in the clarifications below counts as an entry of the issue.${clarificationsBlock}` : ''
+}`;
 
 function visualCaptureBlock() {
   if (exploredVisualSubjects === null) {
@@ -623,7 +656,7 @@ const qaWebPrompt = browserReady =>
   } A separate mobile QA agent covers device surfaces: mark a device-only criterion BLOCKED as out of scope for web QA.`;
 
 const fixPrompt = (findings, attempt, history, persistedKeys) =>
-  `Fix mode for issue #${issue} of ${projectName} (attempt ${attempt}/${MAX_FIX}). Branch feature/${issue} and its PR already exist: do NOT create a new branch or PR, and do NOT post any PR comment. Address these CONFIRMED blocking findings as new commits on the existing branch, then return the PR URL, a one-line summary of the fixes, and your fix report markdown as \`report\`:\n${findings
+  `Fix mode for issue #${issue} of ${projectName} (attempt ${attempt}/${MAX_FIX}). Branch feature/${issue} and its PR already exist: do NOT create a new branch or PR, and do NOT post any PR comment. Address these CONFIRMED blocking findings as new commits on the existing branch, then return the PR URL, a one-line summary of the fixes, your fix report markdown as \`report\`, and any new design decision you had to make on your own as \`proposedDecisions\` (never as a record):\n${findings
     .map(
       (f, i) =>
         `${i + 1}. [${f.source}]${persistedKeys.has(findingKey(f)) ? ' [PERSISTS: a previous fix attempt did NOT clear this]' : ''} ${f.text}`,
@@ -644,6 +677,7 @@ phase('Build');
 const build = await agent(buildPrompt, { agentType: AGENTS.builder, label: `build:${issue}`, schema: BUILD_SCHEMA, ...iso });
 if (!build || !build.prUrl) throw new Error(`build stage returned no PR for issue #${issue}`);
 log(`Built issue #${issue}: ${build.prUrl}`);
+collectProposals(build);
 
 const vetPrompt = f =>
   `Adversarially verify ONE ${SOURCE_LABEL[f.source] || 'code review'} finding for issue #${issue} of ${projectName} (branch feature/${issue}, PR ${build.prUrl}) per your process. The finding:\n\n"${f.text}"\n\nTry to refute it against the actual diff, code and captured QA evidence. Return confirmed, refuted or suspect with your reason.`;
@@ -717,6 +751,7 @@ try {
       schema: BUILD_SCHEMA,
       ...iso,
     });
+    collectProposals(fix);
     fixHistory.push({ round: fixAttempts, summary: fix && fix.summary ? fix.summary : 'n/a', report: fix && fix.report ? fix.report : '' });
     prevKeys = new Set(vetted.confirmed.map(findingKey));
     abortStage = 'verify';
@@ -853,4 +888,5 @@ return {
   outstanding,
   suspects: vetted.suspect,
   refuted: vetted.refuted,
+  proposedDecisions,
 };

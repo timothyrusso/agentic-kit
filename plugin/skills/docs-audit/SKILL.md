@@ -23,6 +23,7 @@ reference the app's docs add deltas to, not something this audit edits.
 
 - `kit.config.json`
 - `CLAUDE.md` and `docs/*.md` (in particular `docs/ARCHITECTURE.md`, the app's deltas from the kit)
+- `docs/adr/`: the decision log, its index `README.md` and every record
 - `.claude/settings.json`, `.claude/agent-memory/*.md`, `.claude/triage-bots.json`, and any
   app-local `.claude/agents`, `.claude/skills` or `.claude/workflows` that override the plugin's
 - `.github/ISSUE_TEMPLATE/feature.yml`, `.github/workflows/*.yml`
@@ -41,6 +42,8 @@ reference the app's docs add deltas to, not something this audit edits.
   <repository owner> --format json` succeeds, and every `github.statusOptions` id that
   is set appears in `gh project field-list` (`done` is optional).
 - Tools the config assumes (agent-device, agent-browser, gh, depcruise) are still wired in.
+- A doc or `CLAUDE.md` line that cites a decision record number (`0004`, `ADR 0004`) whose file
+  is not in `docs/adr/` is **stale**. (The format of the log itself is `npm run check:adr`'s job.)
 
 **Semantic**: does the prose still match the code and config?
 - Rules `CLAUDE.md` or `docs/ARCHITECTURE.md` claim are enforced are backed by a real rule in
@@ -54,6 +57,9 @@ reference the app's docs add deltas to, not something this audit edits.
   `### Acceptance criteria`).
 - `qa.baseline` in `kit.config.json` names screens and steps that still exist.
 - `lint.allowedHooksInViews` names hooks that still exist.
+- An `Accepted` record whose `## Decision` names a file, symbol or script that no longer exists
+  is **suspect**: the decision may need a new record that supersedes it. A `Superseded` record is
+  history: never flag what it names.
 
 ## Critical exclusion
 

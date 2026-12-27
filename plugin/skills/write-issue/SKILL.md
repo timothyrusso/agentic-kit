@@ -36,6 +36,15 @@ section, the issue is created on no board; say so in the report.
    criterion is concrete and testable: not "works well" but "tapping X navigates to Y". When a
    question can be answered by reading the codebase, read it instead of asking.
 
+   **Decisions.** When an answer settles something that meets the bar of the decision log (it
+   changes the design, a convention or a trade-off), it becomes an entry under `### Decisions` in
+   the draft, so the builder can write it as a record in `docs/adr/`. Scope and product tuning go
+   in the Description, as before. Before writing an entry, read `docs/adr/README.md` when it
+   exists: when the decision replaces one or more `Accepted` records, even in part, the entry names
+   them in `Supersedes` (one number or a comma-separated list) and states the whole decision, not
+   just the part that changed. When nothing meets the bar, the draft has no `### Decisions`
+   heading.
+
 2. **Draft the issue** with the **exact** Feature template headings, so `/implement-issue` and the
    workflow parse it identically. Write the body to a temporary file:
 
@@ -53,11 +62,21 @@ section, the issue is created on no board; say so in the report.
    ### Out of scope
    - <anything explicitly excluded, or omit>
 
+   ### Decisions
+   #### <Short title>
+   - **Context:** <why a decision was needed, the options considered, why this one won>
+   - **Decision:** <the rules an agent follows>
+   - **Consequences:** <what it costs and what follows from it>
+   - **Supersedes:** <record number, or NNNN, NNNN; omit when it replaces none>
+   <one #### block per decision; omit the heading when grilling settled none>
+
    ### Design link
    <URL, or omit>
    ```
 
-   The title is a concise summary; the script adds the template's `[Feature]: ` prefix.
+   The title is a concise summary; the script adds the template's `[Feature]: ` prefix. With
+   `--yes`, add `### Decisions` only for a decision the brief states as already settled with the
+   human: never invent one.
 
 3. **Review with the user** (skipped with `--yes`). Show the draft; iterate until they approve.
    Do not pad criteria or invent scope. Never create the issue without the explicit go-ahead: it

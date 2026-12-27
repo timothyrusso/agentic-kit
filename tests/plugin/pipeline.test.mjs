@@ -221,3 +221,83 @@ describe('implement-issue-pipeline: fix loop', () => {
     expect(result.refuted).toHaveLength(1);
   });
 });
+
+describe('implement-issue-pipeline: proposed decisions', () => {
+  const builtWith = proposedDecisions => ({
+    prUrl: 'https://github.com/acme/app/pull/12',
+    summary: 'built',
+    report: 'build report',
+    ...(proposedDecisions ? { proposedDecisions } : {}),
+  });
+  const reportOf = calls => calls.find(call => call.key === 'report').prompt;
+
+  it('lists every proposal under Needs attention, returns them and leaves passed alone', async () => {
+    const { result, calls } = await runPipeline(
+      { issue: 8, kitConfig, qa: false },
+      {
+        'feature-builder': builtWith([
+          {
+            title: 'Cache in memory',
+            decision: 'Keep the list in a store, not in SQLite',
+            reason: 'one screen reads it',
+          },
+          { title: 'Sort by name', decision: 'Sort the list by name on the client', reason: 'the API has no order' },
+        ]),
+      },
+    );
+    const report = reportOf(calls);
+    expect(report).toContain(
+      '**Needs attention:**\n- proposed decision, needs a human yes or no: Cache in memory: Keep the list in a store, not in SQLite\n- proposed decision, needs a human yes or no: Sort by name: Sort the list by name on the client',
+    );
+    expect(result.proposedDecisions).toEqual([
+      { title: 'Cache in memory', decision: 'Keep the list in a store, not in SQLite', reason: 'one screen reads it' },
+      { title: 'Sort by name', decision: 'Sort the list by name on the client', reason: 'the API has no order' },
+    ]);
+    expect(result.passed).toBe(true);
+    expect(report).toContain('issue #8 · PASSED');
+  });
+
+  it('adds the proposals of a fix round to the build ones', async () => {
+    const { result, calls } = await runPipeline(
+      { issue: 8, kitConfig, qa: false },
+      {
+        'feature-builder': (_prompt, count) =>
+          count === 1
+            ? builtWith([{ title: 'A', decision: 'first', reason: 'r' }])
+            : { ...builtWith([{ title: 'B', decision: 'second', reason: 'r' }]), summary: 'fixed' },
+        'code-reviewer': (_prompt, count) =>
+          count === 1
+            ? { verdict: 'CHANGES-REQUESTED', blockingFindings: ['a.ts:1 bug'], report: 'r1' }
+            : { verdict: 'PASS', blockingFindings: [], report: 'r2' },
+      },
+    );
+    expect(result.proposedDecisions.map(d => d.title)).toEqual(['A', 'B']);
+    expect(reportOf(calls)).toContain(
+      'needs a human yes or no: A: first\n- proposed decision, needs a human yes or no: B: second',
+    );
+    expect(result).toMatchObject({ fixAttempts: 1, passed: true });
+  });
+
+  it('keeps the run comment unchanged when there is no proposal', async () => {
+    const omitted = await runPipeline({ issue: 8, kitConfig, qa: false });
+    const empty = await runPipeline({ issue: 8, kitConfig, qa: false }, { 'feature-builder': builtWith([]) });
+    expect(reportOf(empty.calls)).toBe(reportOf(omitted.calls));
+    expect(reportOf(omitted.calls)).not.toContain('Needs attention');
+    expect(omitted.result.proposedDecisions).toEqual([]);
+  });
+
+  it('asks the builder to record only Decisions entries and to propose the rest', async () => {
+    const { calls } = await runPipeline({ issue: 8, kitConfig, qa: false });
+    const build = calls.find(call => call.key === 'feature-builder').prompt;
+    expect(build).toContain('decision record only for a `### Decisions` entry');
+    expect(build).toContain('`proposedDecisions`');
+  });
+
+  it('hands the clarifications to the reviewer, so their Decisions entries count', async () => {
+    const clarifications = '### Decisions\n#### Keep one store\n- **Decision:** one store';
+    const { calls } = await runPipeline({ issue: 8, kitConfig, qa: false, clarifications });
+    expect(calls.find(call => call.key === 'code-reviewer').prompt).toContain('#### Keep one store');
+    const plain = await runPipeline({ issue: 8, kitConfig, qa: false });
+    expect(plain.calls.find(call => call.key === 'code-reviewer').prompt).not.toContain('Clarifications');
+  });
+});
