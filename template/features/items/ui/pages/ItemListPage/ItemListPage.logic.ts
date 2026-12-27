@@ -5,7 +5,7 @@ import type { ItemId } from '@/features/items/domain/entities/Item';
 import { useAddItem } from '@/features/items/facades/useAddItem';
 import { useItems } from '@/features/items/facades/useItems';
 import { useRemoveItem } from '@/features/items/facades/useRemoveItem';
-import { useItemDraftStore } from '@/features/items/state/itemDraftStore';
+import { itemDraftSelectors } from '@/features/items/state/itemDraftStore';
 
 /** The ViewModel of the items page: the list, the add form and the remove action. */
 export const useItemListPageLogic = () => {
@@ -13,9 +13,9 @@ export const useItemListPageLogic = () => {
   const items = useItems();
   const add = useAddItem();
   const remove = useRemoveItem();
-  const draft = useItemDraftStore.use.name();
-  const setDraft = useItemDraftStore.use.setName();
-  const clearDraft = useItemDraftStore.use.clear();
+  const draft = itemDraftSelectors.useName();
+  const setDraft = itemDraftSelectors.useSetName();
+  const clearDraft = itemDraftSelectors.useClear();
   const errorMessage = useAppErrorMessage(add.error ?? remove.error ?? items.error);
 
   const addMutate = add.mutate;

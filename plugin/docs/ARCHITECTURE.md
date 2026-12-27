@@ -589,9 +589,13 @@ TanStack Query through the facades, never copied into a store.
 | It outlives one screen but has no server copy | It has to be fetched, subscribed to or changed on the backend |
 | A user action resets or clears it | The source of truth is the database, not the client |
 
-- Stores are created with `createStore` and exposed with `createSelectors`, both from
-  `features/core/state`. `createSelectors` runs once at module level; each selector subscribes to
-  one key.
+- Stores are created with `createStore` and read through `createSelectors`, both from
+  `features/core/state`. `createSelectors` runs once at module level and returns a separate object
+  with one `use<Key>()` hook per key; each selector subscribes to one key.
+- Selectors are hooks by name, on their own object: `itemDraftSelectors.useName()`. The React
+  Compiler knows a hook only by its name and may skip one named otherwise. Import the object and
+  call a selector at the top level of a hook; never return the object from a hook. If your app turns
+  the compiler on, run its tests through it too.
 - Never call the store hook without a selector: it subscribes to the whole store, and the
   component re-renders on every change.
 - A store action is one `set()` and nothing else. Filtering, sorting and capping belong in a use
@@ -605,14 +609,14 @@ TanStack Query through the facades, never copied into a store.
 
 ```ts
 // features/items/state/itemDraftStore.ts
-const itemDraftStore = createStore<ItemDraftState>(set => ({
+export const useItemDraftStore = createStore<ItemDraftState>(set => ({
   name: '',
   setName: name => set({ name }),
   clear: () => set({ name: '' }),
 }));
-export const useItemDraftStore = createSelectors(itemDraftStore);
+export const itemDraftSelectors = createSelectors(useItemDraftStore);
 
-const name = useItemDraftStore.use.name(); // allowed: re-renders when name changes
+const name = itemDraftSelectors.useName(); // allowed: re-renders when name changes
 const draft = useItemDraftStore(); // never: re-renders on every change to the store
 
 addItem: item => set(state => ({ items: [...state.items, item].sort(byDate).slice(0, MAX_ITEMS) })); // never: sorting and capping are a use case
@@ -651,7 +655,7 @@ interface ItemWizardState {
 
 type PersistedItemWizard = Pick<ItemWizardState, 'name' | 'dueDate'>;
 
-const itemWizardStore = createPersistedStore<ItemWizardState, PersistedItemWizard>(
+export const useItemWizardStore = createPersistedStore<ItemWizardState, PersistedItemWizard>(
   set => ({
     name: '',
     dueDate: null,
@@ -670,7 +674,7 @@ const itemWizardStore = createPersistedStore<ItemWizardState, PersistedItemWizar
   },
 );
 
-export const useItemWizardStore = createSelectors(itemWizardStore);
+export const itemWizardSelectors = createSelectors(useItemWizardStore);
 ```
 
 ```ts
