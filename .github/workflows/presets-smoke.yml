@@ -2,8 +2,8 @@ name: Presets smoke
 
 # NOTE: creates a fresh Expo app, runs `config-presets init --yes` on it with the packed packages,
 # then runs the `check` job of the app's own pr-checks.yml (npm ci, the architecture check,
-# npm run check, expo export for iOS) and commits through its git hooks. See
-# scripts/smoke-presets.js.
+# npm run check:ci, npm run test:coverage, expo export for iOS) and commits through its git hooks.
+# See scripts/smoke-presets.js.
 
 on:
   pull_request:
