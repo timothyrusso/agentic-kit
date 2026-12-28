@@ -118,8 +118,10 @@ PR comment. Only without a schema, post it as a new PR comment.
 `items[]` (`id`, `criterion` verbatim from the issue without its checkbox, because the pipeline pairs
 the lanes by this text, `class`, `verdict`, `note`), `baseline[]` (`{check, pass}`, only checks that
 ran: `pass: false` means the check ran and failed, so leave out the ones you never reached),
-`blockingFindings[]`, `notPerformedReason` (only when the target could not be served) and
-`report`. Do NOT compute the overall verdict. Never leave a criterion out of `items[]`.
+`blockingFindings[]` (one entry per failure, in the form shown above, with the `id` from `items[]` or
+the `check` from `baseline[]` word for word: the pipeline adds a finding for every failure it cannot
+match this way), `notPerformedReason` (only when the target could not be served) and `report`. Do NOT
+compute the overall verdict. Never leave a criterion out of `items[]`.
 
 ## Final message to the caller
 

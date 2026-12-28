@@ -195,7 +195,9 @@ Mirror the report faithfully:
   evidence path).
 - `baseline[]`: one `{check, pass}` per baseline check that ran. `pass: false` means the check ran and
   failed: when the app could not be run, leave out the checks you never reached.
-- `blockingFindings[]`: the Blocking findings section (empty if none).
+- `blockingFindings[]`: the Blocking findings section (empty if none): one entry per failure, in the
+  form shown there, with the `id` from `items[]` or the `check` from `baseline[]` word for word. The
+  pipeline adds a finding for every failure it cannot match this way.
 - `notPerformedReason`: ONLY when the app could not be run.
 - `manifest[]`: the visual capture pass in publication order (`path` absolute, `caption` one line
   without a trailing period, `surface` `iOS` or `Android`); `[]` or omitted when nothing was shot.
