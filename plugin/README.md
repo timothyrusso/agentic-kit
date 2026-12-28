@@ -44,8 +44,9 @@ plugin or the app. Skills are invoked as
 2. `/implement-issue <n>` judges the issue, grills only when needed, then runs the workflow:
    explore, build (a PR from `feature/<n>`), wire the PR (assignee, board, status in progress),
    code review in parallel with device and web QA, one vetter per blocking finding, a bounded fix
-   loop, one consolidated run comment, and a visual summary of the QA screenshots. Then it runs
-   `/triage-pr` on the bot reviews. When the app has `docs/adr/`, the
+   loop, one consolidated run comment, and a visual summary of the QA screenshots. The run ends as
+   `PASSED`, `INCOMPLETE` (nothing wrong found, but something was not checked) or `NOT PASSED`.
+   Then it runs `/triage-pr` on the bot reviews. When the app has `docs/adr/`, the
    builder writes one record per `### Decisions` entry and only proposes the decisions it made on
    its own: they come back as `proposedDecisions`, under "Needs attention" in the run comment, for
    a human yes or no. The explorer and the code reviewer read the log.
