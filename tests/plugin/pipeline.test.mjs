@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { pipelineMeta, runPipeline } from './pipelineHarness.mjs';
 
 const kitConfig = {
@@ -176,6 +178,17 @@ describe('implement-issue-pipeline: QA targets', () => {
     );
     expect(keys(calls)).toContain('qa-engineer');
     expect(keys(calls)).not.toContain('qa-web-engineer');
+  });
+
+  it('tells the explorer to name a surface the app has no QA target for', async () => {
+    const { calls } = await runPipeline({ issue: 1, kitConfig: { projectName: 'acme', qa: { targets: ['mobile'] } } });
+    const explorerDoc = readFileSync(new URL('../../plugin/agents/explorer.md', import.meta.url), 'utf8');
+    for (const text of [calls.find(call => call.key === 'explorer').prompt, explorerDoc]) {
+      const plain = text.replace(/[*`\\]/g, '').replace(/\s+/g, ' ');
+      expect(plain).toMatch(/name every surface the issue needs, even one that is not in/i);
+      expect(plain).toMatch(/no acceptance criterion (can be verified|is verifiable) at runtime on any surface/i);
+      expect(plain).not.toMatch(/choose only among/i);
+    }
   });
 
   it('lets an explicit qaTargets override win', async () => {
@@ -495,6 +508,25 @@ describe('implement-issue-pipeline: result', () => {
       { kitConfig: { ...kitConfig, qa: { targets: ['mobile'] } } },
     );
     expect(result).toMatchObject({ result: 'INCOMPLETE', unchecked: [{ what: 'runtime QA' }] });
+  });
+
+  it('is INCOMPLETE when one of the two surfaces the issue needs has no QA target', async () => {
+    const { result, calls } = await run(
+      {
+        explorer: anExploration({ qaTargets: ['mobile', 'web'] }),
+        'qa-engineer': aQaResult({
+          items: [
+            anItem(),
+            anItem({ id: 'T02', criterion: 'the story renders', verdict: 'BLOCKED', note: 'web-only' }),
+          ],
+        }),
+      },
+      { kitConfig: { ...kitConfig, qa: { targets: ['mobile'] } } },
+    );
+    expect(result).toMatchObject({ result: 'INCOMPLETE', unchecked: [{ what: 'the story renders' }] });
+    expect(commentOf(calls)).toContain(
+      '_skipped: this issue needs web QA, but "web" is not in qa.targets of kit.config.json_',
+    );
   });
 
   it('stays NOT PASSED when something is wrong and a lane is turned off', async () => {

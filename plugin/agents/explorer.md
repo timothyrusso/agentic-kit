@@ -104,17 +104,22 @@ Keep it tight and high-signal: it is a map for the plan and the implementer, not
 When invoked with a schema that has a `qaTargets` field (the pipeline), also decide **which
 runtime surfaces this issue needs QA'd**, and give a one-line `qaTargetsReason`. This decides
 which QA agents run, so judge it from the **acceptance criteria and the files the change will
-touch**, not from the issue title. Choose only among the `qa.targets` of `kit.config.json`.
+touch**, not from the issue title.
+
+Name **every surface the issue needs, even one that is not in the `qa.targets`** of
+`kit.config.json`: the pipeline never runs QA on it, and reports what stays unverified as not
+checked. Leaving it out would report the issue as if it had nothing to test.
 
 | Value | When | Who runs it |
 |---|---|---|
 | `"mobile"` | observable in the iOS or Android app: a screen, navigation, a native module, app-wide behaviour | `qa-engineer`, on a device |
 | `"web"` | observable in a browser: web Storybook, `expo start --web`, anything served over HTTP | `qa-web-engineer`, in Chromium |
 | both | the issue genuinely has both surfaces | both, in parallel |
-| `[]` (empty) | **no** acceptance criterion is verifiable at runtime: build tooling, CI config, lint rules, docs, agent or workflow config, type-only changes | nobody: QA is skipped |
+| `[]` (empty) | **no** acceptance criterion is verifiable at runtime on **any** surface, in `qa.targets` or not: build tooling, CI config, lint rules, docs, agent or workflow config, type-only changes | nobody: QA is skipped |
 
 An empty array is a legitimate answer, not a cop-out: a QA run that can only report BLOCKED
-costs a lot and proves nothing. Equally, do not drop a surface because it looks awkward to test.
+costs a lot and proves nothing, so do not name a surface no criterion needs. Equally, do not drop
+a surface because it looks awkward to test or because the app has no QA target for it.
 
 ## Visual subjects: `visualSubjects`
 

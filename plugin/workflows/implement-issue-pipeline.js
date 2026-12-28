@@ -292,6 +292,7 @@ function brief(f) {
 function laneSkipReason(surface) {
   if (qaOffReason) return qaOffReason;
   if (qaTargetsOverride) return `turned off by the caller (qaTargets: ${JSON.stringify(qaTargetsOverride)})`;
+  if (unavailableTargets.includes(surface)) return `this issue needs ${surface} QA, but "${surface}" is not in qa.targets of kit.config.json`;
   return `no ${surface} surface for this issue`;
 }
 
@@ -660,6 +661,7 @@ const deviceBlock = [
 let explorerReport = suppliedReport;
 let exploredQaTargets = null;
 let nothingToTest = false;
+let unavailableTargets = [];
 // NOTE: null means no decision was made (explore skipped, threw, or returned nothing): device QA
 // judges visual relevance itself. [] means the exploration ran and proposed nothing, which turns
 // capture, push and comment off for the whole run.
@@ -667,11 +669,11 @@ let exploredVisualSubjects = null;
 
 const explorePrompt = `Run pre-implementation exploration for GitHub issue #${issue} of ${projectName} per your process: map the issue onto the architecture (target feature and tier, files and layers to touch, closest pattern to mirror, integration points, risks, suggested approach). Return the full structured exploration report as the \`report\` string.
 
-ALSO decide which runtime surfaces this issue needs QA'd, and return them as \`qaTargets\` with a one-line \`qaTargetsReason\`. This app can be QA'd on: ${(configuredTargets || VALID_QA_TARGETS).join(', ')} (kit.config.json qa.targets); choose only among those.
+ALSO decide which runtime surfaces this issue needs QA'd, and return them as \`qaTargets\` with a one-line \`qaTargetsReason\`. This app can be QA'd on: ${(configuredTargets || VALID_QA_TARGETS).join(', ')} (kit.config.json qa.targets). Name EVERY surface the issue needs, even one that is not in that list: the pipeline never runs QA on it, and reports what stays unverified as not checked. Leaving it out would report the issue as if it had nothing to test.
 - \`"mobile"\`: observable in the iOS or Android app. Driven on a device by qa-engineer.
 - \`"web"\`: observable in a browser (web Storybook, \`expo start --web\`). Driven in Chromium by qa-web-engineer.
 - Both, when the issue genuinely has both surfaces.
-- \`[]\` (EMPTY): NO acceptance criterion can be verified at runtime (build tooling, CI, lint rules, docs, agent or workflow config, type-only changes). An empty array SKIPS QA; that is the correct answer for such issues. Do not pad the list: a QA run that can only report BLOCKED is worse than none.
+- \`[]\` (EMPTY): NO acceptance criterion can be verified at runtime on ANY surface, in \`qa.targets\` or not (build tooling, CI, lint rules, docs, agent or workflow config, type-only changes). An empty array SKIPS QA; that is the correct answer for such issues. Do not pad the list with a surface no criterion needs: a QA run that can only report BLOCKED is worse than none.
 Judge from the acceptance criteria and the files the change will touch, not from the title.
 
 ALSO propose what is worth SCREENSHOTTING IN THE MOBILE APP once the change is built, as \`visualSubjects\`: one entry per subject, each a single \`capture\` line naming the state the shot must show. Propose subjects only when the change is visually relevant IN THE APP (a new screen or component reachable in the app, a restyle, a colour or spacing change, a bug fix whose symptom was visual); a component that only exists as a story gets none. Keep it to the 3 or 4 subjects that best show the change (the summary is capped at ${MAX_VISUAL_IMAGES} images). Return \`[]\` for anything with no visible result.${clarificationsBlock}`;
@@ -685,6 +687,7 @@ if (doExplore) {
       const allowed = configuredTargets || VALID_QA_TARGETS;
       nothingToTest = ex.qaTargets.length === 0;
       exploredQaTargets = [...new Set(ex.qaTargets.filter(t => allowed.includes(t)))];
+      unavailableTargets = [...new Set(ex.qaTargets.filter(t => !allowed.includes(t)))];
       log(
         `Explorer chose QA targets: ${exploredQaTargets.length ? exploredQaTargets.join(' + ') : 'none'} (${ex.qaTargetsReason || 'no reason given'})`,
       );
