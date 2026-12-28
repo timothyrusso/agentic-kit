@@ -3,17 +3,22 @@
 # request, so a hook skipped locally only moves the failure to the PR.
 # NOTE: relative imports are caught by ESLint (`arch/no-relative-imports`), so there is no grep.
 
+# NOTE: `piped` runs the commands one at a time, by priority: Biome fixes and restages the files
+# first, so ESLint and the text check read what is committed. A failure skips the rest.
 pre-commit:
-  parallel: true
+  piped: true
   commands:
     biome:
+      priority: 1
       glob: "*.{js,jsx,mjs,cjs,ts,tsx,json,jsonc}"
       run: npx --no-install biome check --write --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
       stage_fixed: true
     eslint:
+      priority: 2
       glob: "*.{js,jsx,mjs,cjs,ts,tsx}"
       run: npx --no-install eslint --no-warn-ignored {staged_files}
     text:
+      priority: 3
       run: npx --no-install config-presets check-text {staged_files}
 
 commit-msg:
