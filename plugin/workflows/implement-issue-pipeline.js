@@ -431,19 +431,32 @@ function mentions(text, name) {
 }
 
 /**
+ * Whether a listed finding is the one for this failure. Only the documented forms count:
+ * `[<category>] <item id>: ...` for an item and `[baseline] <check name>: ...` for a baseline check.
+ * A name anywhere else says nothing about what the finding is for, and listing a failure twice is
+ * safer than dropping it.
+ */
+function isFindingFor(finding, name, { baseline }) {
+  const normalize = value => value.toLowerCase().replace(/\s+/g, ' ').trim();
+  const text = normalize(finding);
+  if (baseline && !text.startsWith('[baseline]')) return false;
+  return text.replace(/^\[[^\]]*\] ?/, '').startsWith(`${normalize(name)}:`);
+}
+
+/**
  * Every failure becomes a finding, also when the agent listed none for it, so a refuted finding
- * can never hide another failure. A listed finding is about what it names before its first colon.
- * A lane that reports `notPerformedReason` is read too: what it saw failing is still wrong.
+ * can never hide another failure. A lane that reports `notPerformedReason` is read too: what it saw
+ * failing is still wrong.
  */
 function qaBlockingFrom(result, source, out) {
   if (!result) return;
   const listed = result.blockingFindings;
-  const isListed = name => listed.some(f => mentions(f.split(':')[0], name));
+  const isListed = (name, kind) => listed.some(f => isFindingFor(f, name, kind));
   for (const f of listed) out.push({ text: f, source });
-  for (const i of result.items.filter(item => item.verdict === 'FAIL' && !isListed(item.id))) {
+  for (const i of result.items.filter(item => item.verdict === 'FAIL' && !isListed(item.id, { baseline: false }))) {
     out.push({ text: `${i.id} (${i.criterion}): ${i.note}`, source });
   }
-  for (const { check } of result.baseline.filter(b => !b.pass && !isListed(b.check))) {
+  for (const { check } of result.baseline.filter(b => !b.pass && !isListed(b.check, { baseline: true }))) {
     const line = result.report.split('\n').find(l => mentions(l, check));
     out.push({
       text: `Baseline check failed: ${check}${line ? `. QA report: ${clip(line.trim(), 500)}` : ''}`,

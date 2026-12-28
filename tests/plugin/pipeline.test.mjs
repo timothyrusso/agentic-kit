@@ -466,6 +466,45 @@ describe('implement-issue-pipeline: result', () => {
     expect(fixesOf(calls)).toHaveLength(1);
   });
 
+  it.each([
+    ['names the check in its category tag', '[navigation] T03: back button not tappable'],
+    ['names the check without a colon', '[flow] T03 is broken after Navigation'],
+    ['names the check next to an item id', '[flow] T03 Navigation: back button not tappable'],
+    ['is a baseline finding of a longer check name', '[baseline] Navigation back: not tappable'],
+  ])('does not let a refuted finding hide a failed baseline check when it %s', async (_case, listed) => {
+    const { result, calls } = await run(
+      {
+        'qa-engineer': aQaResult({
+          items: [anItem({ id: 'T03', verdict: 'FAIL', note: 'not tappable' })],
+          baseline: [{ check: 'Navigation', pass: false }],
+          blockingFindings: [listed],
+        }),
+        'finding-vetter': prompt =>
+          prompt.includes('Baseline check failed: Navigation') ? { verdict: 'confirmed', reason: 'real' } : refuted,
+      },
+      { qaTargets: ['mobile', 'web'] },
+    );
+    expect(result).toMatchObject({ result: 'NOT PASSED', passed: false });
+    expect(result.outstanding.map(f => f.text)).toEqual(['Baseline check failed: Navigation']);
+    expect(fixesOf(calls)).toHaveLength(1);
+  });
+
+  it('does not let a refuted finding without a colon hide another failed item', async () => {
+    const { result } = await run({
+      'qa-engineer': aQaResult({
+        items: [
+          anItem({ verdict: 'FAIL', note: 'a' }),
+          anItem({ id: 'T02', criterion: 'it syncs', verdict: 'FAIL', note: 'b' }),
+        ],
+        blockingFindings: ['[flow] T01 is broken, unlike T02'],
+      }),
+      'finding-vetter': prompt =>
+        prompt.includes('T02 (it syncs): b') ? { verdict: 'confirmed', reason: 'real' } : refuted,
+    });
+    expect(result.result).toBe('NOT PASSED');
+    expect(result.outstanding.map(f => f.text)).toEqual(['T02 (it syncs): b']);
+  });
+
   it('vets a failure QA listed only once', async () => {
     const { calls } = await run(
       {
