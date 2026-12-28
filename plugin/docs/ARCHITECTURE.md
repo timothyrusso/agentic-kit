@@ -873,6 +873,24 @@ their internals, and never `effect`.
 
 The header is the navigator's own. `app/_layout.tsx` also holds the root `ErrorBoundary`.
 
+## Security
+
+No linter sees these four rules; the code reviewer checks them on every diff.
+
+- **Tokens and other secrets live in secure storage** (for example `expo-secure-store`), including
+  the token cache of an auth SDK. Never in plain storage, a [persisted store](#persisted-stores)
+  or SQLite.
+- **No secret in an `EXPO_PUBLIC_` variable.** Its value ends up inside the app, where anyone can
+  read it. Only a key that is meant to be public goes there, such as a Sentry DSN; a call that
+  needs a secret goes through a server.
+- **Data from a deep link or a route param is untrusted.** Decoding it with Schema proves its
+  format, not that the action is allowed: before it changes data, check that the user may do it
+  and ask for confirmation; before it opens a URL, check the host against a list of allowed ones.
+- **No personal data and no token in logs or error reports.** The runtime boundary logs the query
+  or mutation key and the fields of a typed error
+  ([ERROR_HANDLING.md](ERROR_HANDLING.md#logging-at-the-runtime-boundary)), so keys and errors
+  carry opaque ids, never an email address or a whole profile.
+
 ## Naming
 
 | Thing | Convention | Example |
