@@ -3,7 +3,7 @@ export const meta = {
   description:
     'The issue implementation pipeline (single encoding): explore, build, wire PR, review with runtime QA in parallel, finding vetting, bounded auto-fix, one consolidated run comment, visual summary. Every app-specific value comes from kit.config.json. Gate-free: any clarify or grill conversation happens in the /implement-issue skill BEFORE this launches; approval happens at PR review.',
   whenToUse:
-    'Launched by the /implement-issue skill after its interactive judgment, or invoked directly (headless or batch) on a crisp, pre-approved issue. Args: { issue, kitConfig?, explore?, review?, qa?, qaTargets?, worktree?, maxFix?, clarifications?, explorerReport? }. Returns proposedDecisions (decisions the builder made on its own) for a human yes or no.',
+    'Launched by the /implement-issue skill after its interactive judgment, or invoked directly (headless or batch) on a crisp, pre-approved issue. Args: { issue, kitConfig?, explore?, review?, qa?, qaTargets?, worktree?, maxFix?, clarifications?, explorerReport? }. Returns `result` (PASSED, INCOMPLETE or NOT PASSED; `passed` is true only for PASSED), `unchecked` (what was not checked and why) and proposedDecisions (decisions the builder made on its own) for a human yes or no.',
   phases: [
     { title: 'Config', detail: 'read kit.config.json when the caller did not pass kitConfig' },
     { title: 'Explore', detail: 'explorer maps the issue onto the architecture (default on)' },
@@ -260,7 +260,7 @@ const VISUAL_SCHEMA = {
 /**
  * DECISIONS: design choices the builder made on its own. It never writes a record for them (only
  * a human-settled `### Decisions` entry becomes one), so they are only relayed, and never affect
- * `passed`.
+ * the result.
  */
 const proposedDecisions = [];
 
@@ -283,22 +283,29 @@ function section(title, body) {
   return `<details>\n<summary>${title}</summary>\n\n${body && body.trim() ? body : '_not available_'}\n\n</details>`;
 }
 
+/** One attention or vetting line of a finding: its short label when the text is a whole report. */
+function brief(f) {
+  return clip(f.label ?? f.text, 300);
+}
+
+/** Why a QA lane did not run, for the run comment. */
+function laneSkipReason(surface) {
+  if (qaOffReason) return qaOffReason;
+  if (qaTargetsOverride) return `turned off by the caller (qaTargets: ${JSON.stringify(qaTargetsOverride)})`;
+  return `no ${surface} surface for this issue`;
+}
+
 function buildFinalComment() {
-  const status = abortError
-    ? `ABORTED at ${abortStage}`
-    : outstanding.length === 0 && vetted.suspect.length === 0
-      ? 'PASSED'
-      : 'NOT PASSED';
+  const status = abortError ? `ABORTED at ${abortStage}` : outcome.result;
   const reviewV = doReview ? (review ? review.verdict : 'n/a') : 'skipped';
-  const ranMobile = doQa && qaTargets.includes('mobile');
-  const ranWeb = doQa && qaTargets.includes('web');
-  const qaV = ranMobile ? (qa ? qaVerdictFrom(qa) : 'n/a') : 'skipped';
-  const qaWebV = ranWeb ? (qaWeb ? qaVerdictFrom(qaWeb) : 'n/a') : 'skipped';
+  const qaV = ranMobileQa ? (qa ? qaVerdictFrom(qa) : 'n/a') : 'skipped';
+  const qaWebV = ranWebQa ? (qaWeb ? qaVerdictFrom(qaWeb) : 'n/a') : 'skipped';
 
   const attention = [];
   if (abortError) attention.push(`- aborted at ${abortStage}: ${abortError.message || abortError}`);
-  for (const f of outstanding) attention.push(`- outstanding [${f.source}] ${clip(f.text, 300)}`);
-  for (const f of vetted.suspect) attention.push(`- suspect, needs human verification [${f.source}] ${clip(f.text, 300)}`);
+  for (const f of outstanding) attention.push(`- outstanding [${f.source}] ${brief(f)}`);
+  for (const f of vetted.suspect) attention.push(`- suspect, needs human verification [${f.source}] ${brief(f)}`);
+  if (outcome) for (const u of outcome.unchecked) attention.push(`- not checked: ${clip(u.what, 300)}: ${clip(u.why, 300)}`);
   if (stuck) attention.push('- fix loop stopped early: no progress between rounds');
   if (vetted.refuted.length > 0)
     attention.push(`- ${vetted.refuted.length} finding(s) refuted by vetting: spot-check them in the Vetting section`);
@@ -306,9 +313,9 @@ function buildFinalComment() {
     attention.push(`- proposed decision, needs a human yes or no: ${clip(d.title, 120)}: ${clip(d.decision, 300)}`);
 
   const vetLines = [];
-  for (const f of vetted.confirmed) vetLines.push(`- CONFIRMED [${f.source}] ${clip(f.text, 300)}\n  - ${clip(f.vetReason, 300)}`);
-  for (const f of vetted.suspect) vetLines.push(`- SUSPECT [${f.source}] ${clip(f.text, 300)}\n  - ${clip(f.vetReason, 300)}`);
-  for (const f of vetted.refuted) vetLines.push(`- REFUTED [${f.source}] ${clip(f.text, 300)}\n  - ${clip(f.vetReason, 300)}`);
+  for (const f of vetted.confirmed) vetLines.push(`- CONFIRMED [${f.source}] ${brief(f)}\n  - ${clip(f.vetReason, 300)}`);
+  for (const f of vetted.suspect) vetLines.push(`- SUSPECT [${f.source}] ${brief(f)}\n  - ${clip(f.vetReason, 300)}`);
+  for (const f of vetted.refuted) vetLines.push(`- REFUTED [${f.source}] ${brief(f)}\n  - ${clip(f.vetReason, 300)}`);
 
   const buildBody =
     clip(build.report, 15000) +
@@ -324,9 +331,9 @@ function buildFinalComment() {
     attention.length > 0 ? `\n**Needs attention:**\n${attention.join('\n')}` : '',
     '',
     section('Build report', buildBody),
-    section('Code review', doReview ? clip(review && review.report, 15000) : '_skipped_'),
-    section('Device QA', ranMobile ? clip(qa && qa.report, 15000) : '_skipped: no mobile surface for this issue_'),
-    section('Web QA', ranWeb ? clip(qaWeb && qaWeb.report, 15000) : '_skipped: no web surface for this issue_'),
+    section('Code review', doReview ? clip(review && review.report, 15000) : `_skipped: ${REVIEW_OFF_REASON}_`),
+    section('Device QA', ranMobileQa ? clip(qa && qa.report, 15000) : `_skipped: ${laneSkipReason('mobile')}_`),
+    section('Web QA', ranWebQa ? clip(qaWeb && qaWeb.report, 15000) : `_skipped: ${laneSkipReason('web')}_`),
   ];
   if (vetLines.length > 0) parts.push(section('Finding vetting', vetLines.join('\n')));
   return clip(parts.join('\n'), 60000);
@@ -406,6 +413,7 @@ function qaVerdictFrom(result) {
  * failing item fingerprints identically across rounds and a T id never collides with a W id.
  */
 function findingKey(f) {
+  if (f.key) return `${f.source}:${f.key}`;
   const isQa = f.source === 'qa' || f.source === 'qaWeb';
   const tid = isQa ? (f.text.match(/\b[TW]\d{2,}\b/) || [])[0] : null;
   return tid ? `${f.source}:${tid}` : `${f.source}:${f.text.toLowerCase().replace(/\s+/g, ' ').trim()}`;
@@ -415,25 +423,106 @@ function roundFingerprint(findings) {
   return findings.map(findingKey).sort().join('\n');
 }
 
+/** Whole-word match that ignores case, punctuation and spacing. */
+function mentions(text, name) {
+  const words = value => ` ${String(value).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+  return words(name).trim() !== '' && words(text).includes(words(name));
+}
+
+/**
+ * Every failure becomes a finding, also when the agent listed none for it, so a refuted finding
+ * can never hide another failure. A listed finding is about what it names before its first colon.
+ * A lane that reports `notPerformedReason` is read too: what it saw failing is still wrong.
+ */
 function qaBlockingFrom(result, source, out) {
-  if (!result || qaVerdictFrom(result) !== 'FAIL') return;
-  if (result.blockingFindings.length > 0) {
-    for (const f of result.blockingFindings) out.push({ text: f, source });
-  } else {
-    for (const i of result.items.filter(item => item.verdict === 'FAIL')) {
-      out.push({ text: `${i.id} (${i.criterion}): ${i.note}`, source });
-    }
+  if (!result) return;
+  const listed = result.blockingFindings;
+  const isListed = name => listed.some(f => mentions(f.split(':')[0], name));
+  for (const f of listed) out.push({ text: f, source });
+  for (const i of result.items.filter(item => item.verdict === 'FAIL' && !isListed(item.id))) {
+    out.push({ text: `${i.id} (${i.criterion}): ${i.note}`, source });
   }
+  for (const { check } of result.baseline.filter(b => !b.pass && !isListed(b.check))) {
+    const line = result.report.split('\n').find(l => mentions(l, check));
+    out.push({
+      text: `Baseline check failed: ${check}${line ? `. QA report: ${clip(line.trim(), 500)}` : ''}`,
+      key: `baseline:${check.toLowerCase().trim()}`,
+      source,
+    });
+  }
+}
+
+function reviewBlockingFrom(result, out) {
+  if (!result) return;
+  for (const f of result.blockingFindings) out.push({ text: f, source: 'review' });
+  if (result.verdict !== 'CHANGES-REQUESTED' || result.blockingFindings.length > 0) return;
+  const label = 'The reviewer requested changes without listing a finding';
+  out.push({
+    text: result.report.trim()
+      ? `${label}. The problems are in its report, and this finding holds as long as one of them is real:\n\n${clip(result.report, 8000)}`
+      : `${label}, and its report is empty: review the diff again for the problem`,
+    label: `${label}: see the code review report`,
+    source: 'review',
+  });
 }
 
 function blockingFrom(reviewResult, qaResult, qaWebResult) {
   const out = [];
-  if (reviewResult && reviewResult.verdict === 'CHANGES-REQUESTED') {
-    for (const f of reviewResult.blockingFindings) out.push({ text: f, source: 'review' });
-  }
+  reviewBlockingFrom(reviewResult, out);
   qaBlockingFrom(qaResult, 'qa', out);
   qaBlockingFrom(qaWebResult, 'qaWeb', out);
   return out;
+}
+
+/** A criterion without its checkbox, on one line. */
+function criterionText(criterion) {
+  return criterion
+    .replace(/^\s*(?:[-*]\s+)?\[[ xX]\]\s*/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * The criteria that no lane gave a PASS. The lanes copy a criterion from the issue, so its text is
+ * what pairs them up; a paraphrase counts as another criterion, which errs towards INCOMPLETE.
+ */
+function uncheckedCriteria(lanes, somethingWrong) {
+  const criteria = new Map();
+  for (const { label, result } of lanes) {
+    for (const item of result.items) {
+      const what = criterionText(item.criterion) || item.id;
+      const key = what.toLowerCase().replace(/[\s.]+$/, '');
+      if (!criteria.has(key)) criteria.set(key, { what, items: [] });
+      criteria.get(key).items.push({ ...item, label });
+    }
+  }
+  const has = (criterion, verdict) => criterion.items.some(i => i.verdict === verdict);
+  return [...criteria.values()]
+    .filter(c => !has(c, 'PASS') && !(somethingWrong && has(c, 'FAIL')))
+    .map(c => ({
+      what: c.what,
+      why: c.items
+        .map(i => `${i.label} ${i.verdict}${i.verdict === 'FAIL' ? ', refuted by vetting' : ''} (${i.id}: ${i.note})`)
+        .join('; '),
+    }));
+}
+
+/**
+ * RESULT: the single rule behind the run comment and the returned `result`. Every failure is a
+ * finding by now, so an open finding is the only sign that something is wrong, and a FAIL seen
+ * while none is open was refuted. Missing evidence is never a pass.
+ */
+function runOutcome({ openFindings, reviewOff, qaOff, lanes }) {
+  const somethingWrong = openFindings.length > 0;
+  const unchecked = [];
+  if (reviewOff) unchecked.push({ what: 'code review', why: reviewOff });
+  if (qaOff) unchecked.push({ what: 'runtime QA', why: qaOff });
+  const performed = lanes.filter(lane => qaVerdictFrom(lane.result) !== 'NOT_PERFORMED');
+  for (const { label, result } of lanes.filter(lane => !performed.includes(lane))) {
+    unchecked.push({ what: label, why: result.notPerformedReason || 'it reported no acceptance criterion' });
+  }
+  unchecked.push(...uncheckedCriteria(performed, somethingWrong));
+  return { result: somethingWrong ? 'NOT PASSED' : unchecked.length > 0 ? 'INCOMPLETE' : 'PASSED', unchecked };
 }
 
 function visualSlug(text) {
@@ -524,6 +613,8 @@ const AGENTS = {
 
 const MAX_VISUAL_IMAGES = 4;
 
+const REVIEW_OFF_REASON = 'turned off by the caller (review: false)';
+
 /** STAGES: config, explore, build, wire, verify, vet, fix loop, report, visual summary. */
 let kitConfig = opts.kitConfig === undefined ? null : opts.kitConfig;
 if (!kitConfig) {
@@ -568,6 +659,7 @@ const deviceBlock = [
 
 let explorerReport = suppliedReport;
 let exploredQaTargets = null;
+let nothingToTest = false;
 // NOTE: null means no decision was made (explore skipped, threw, or returned nothing): device QA
 // judges visual relevance itself. [] means the exploration ran and proposed nothing, which turns
 // capture, push and comment off for the whole run.
@@ -591,6 +683,7 @@ if (doExplore) {
     explorerReport = ex && ex.report ? ex.report : null;
     if (ex && Array.isArray(ex.qaTargets)) {
       const allowed = configuredTargets || VALID_QA_TARGETS;
+      nothingToTest = ex.qaTargets.length === 0;
       exploredQaTargets = [...new Set(ex.qaTargets.filter(t => allowed.includes(t)))];
       log(
         `Explorer chose QA targets: ${exploredQaTargets.length ? exploredQaTargets.join(' + ') : 'none'} (${ex.qaTargetsReason || 'no reason given'})`,
@@ -616,7 +709,17 @@ if (doExplore) {
 const qaTargets = qaTargetsOverride ?? exploredQaTargets ?? configuredTargets ?? [...VALID_QA_TARGETS];
 if (qaTargetsOverride) log(`QA targets pinned by the caller: ${qaTargetsOverride.length ? qaTargetsOverride.join(' + ') : 'none'}`);
 else if (exploredQaTargets === null) log(`No explorer QA decision: using ${qaTargets.join(' + ')} from kit.config.json or the default`);
-if (!doQa) log('QA disabled by the caller (qa: false)');
+
+/** Why no QA lane runs although nobody found that the issue has nothing to test, else null. */
+function qaOff() {
+  if (!doQa) return 'turned off by the caller (qa: false)';
+  if (qaTargets.length > 0) return null;
+  if (qaTargetsOverride) return 'turned off by the caller (qaTargets: [])';
+  if (nothingToTest) return null;
+  return 'the app has no QA target in kit.config.json for the surface this issue needs';
+}
+const qaOffReason = qaOff();
+if (qaOffReason) log(`QA skipped: ${qaOffReason}`);
 else if (qaTargets.length === 0) log('QA skipped: no runtime surface to verify for this issue');
 
 const explorerBlock = explorerReport
@@ -765,6 +868,19 @@ try {
 }
 
 const outstanding = vetted.confirmed;
+const ranMobileQa = doQa && qaTargets.includes('mobile');
+const ranWebQa = doQa && qaTargets.includes('web');
+const outcome = abortError
+  ? null
+  : runOutcome({
+      openFindings: [...outstanding, ...vetted.suspect],
+      reviewOff: doReview ? null : REVIEW_OFF_REASON,
+      qaOff: qaOffReason,
+      lanes: [
+        ...(ranMobileQa ? [{ label: SOURCE_LABEL.qa, result: qa }] : []),
+        ...(ranWebQa ? [{ label: SOURCE_LABEL.qaWeb, result: qaWeb }] : []),
+      ],
+    });
 
 try {
   phase('Report');
@@ -871,9 +987,6 @@ if (visualsOff) {
 
 if (abortError) throw abortError;
 
-const ranMobileQa = doQa && qaTargets.includes('mobile');
-const ranWebQa = doQa && qaTargets.includes('web');
-
 return {
   prUrl: build.prUrl,
   explored: Boolean(explorerReport),
@@ -884,7 +997,9 @@ return {
   qaWebItems: ranWebQa && qaWeb ? qaWeb.items : [],
   fixAttempts,
   stuck,
-  passed: outstanding.length === 0 && vetted.suspect.length === 0,
+  result: outcome.result,
+  passed: outcome.result === 'PASSED',
+  unchecked: outcome.unchecked,
   outstanding,
   suspects: vetted.suspect,
   refuted: vetted.refuted,
