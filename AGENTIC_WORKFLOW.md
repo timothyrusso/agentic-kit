@@ -379,8 +379,9 @@ What counts as checked:
 - **A refuted finding** is not something wrong. A criterion whose `FAIL` was refuted still needs a
   `PASS` from a lane.
 
-CI gates every PR regardless: the app's `pr-checks.yml` from `config-presets` runs commitlint,
-the architecture check with one marker comment, `npm run check` and an `expo export` bundle.
+CI gates every PR regardless: the app's `pr-checks.yml` from `config-presets` runs commitlint, the
+architecture check with one marker comment, the other gates of `npm run check` (`npm run check:ci`),
+jest with the coverage floors and an `expo export` bundle.
 
 ## `/triage-pr`
 

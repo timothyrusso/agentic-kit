@@ -159,7 +159,7 @@ it('submits the draft, lists the item and clears the draft', async () => {
 ## Coverage
 
 The kit's jest preset sets global floors that apply when jest runs with `--coverage`
-(`npm run test:coverage`, which the PR checks run after `npm run check`): 70 percent of lines,
+(`npm run test:coverage`, the one jest run of the PR checks): 70 percent of lines,
 functions and statements, 55 percent of branches, over everything the measurement includes.
 
 Excluded from the measurement: `*.tsx`, `*.style.ts`, `index.ts`, `pages.ts`, `di/`,
