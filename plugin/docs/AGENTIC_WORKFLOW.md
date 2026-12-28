@@ -222,7 +222,6 @@ In an app with no `docs/adr/` every step below is skipped and a run behaves as b
 | `implement-issue` | `skills/implement-issue/` | The front door: judge, grill if needed, delegate, report, then triage |
 | `triage-pr` | `skills/triage-pr/` | The bot-review loop; bots listed in `triage-bots.json` (an app may override with `.claude/triage-bots.json`) |
 | `implement-issue-pipeline` | `workflows/implement-issue-pipeline.js` | The pipeline, single encoding, with the canonical defaults |
-| Run metrics | `scripts/run-metrics.mjs` | Per-agent model, wall-clock and token spend, from the harness transcripts |
 | Supporting skills | `skills/` | `dogfood`, `handoff`, `grilling`, `grill-me`, `grill-deck`, `teach`, `writing-great-skills`, `docs-audit`, `agent-device` |
 
 Agents are addressed as `agentic-kit:<name>`.
@@ -254,8 +253,7 @@ flowchart TD
         LOOP -->|"no, or stuck"| REPORT["one consolidated PR comment"]
         REPORT --> VISUAL["visual summary, best effort"]
     end
-    VISUAL --> METRICS["Stage 3b: run metrics comment"]
-    METRICS --> TRIAGE["Stage 5: /triage-pr until the bots are quiet"]
+    VISUAL --> TRIAGE["Stage 5: /triage-pr until the bots are quiet"]
     TRIAGE --> HUMAN["human PR review, CI gate"]
     HUMAN --> MERGE["merge, never automated"]
 ```
@@ -278,7 +276,6 @@ or a web page never counts as your choice.
 | 1 Judge | only on doubts | Two lenses: is it clear enough to build, and is it a good idea. Doubts with teeth start `grilling`; the answers are folded back into the issue body with your approval, a settled design decision as a `### Decisions` entry ([decision log](#how-the-pipeline-uses-it)) |
 | 2 Announce | no | States its reading and proceeds without waiting: interrupt if it is wrong |
 | 3 Delegate | no | Runs the workflow with `{ issue, kitConfig, ...overrides }` |
-| 3b Metrics | no | Posts the run metrics comment |
 | 4 Report | no | PR link, verdicts, fix rounds, anything outstanding, the builder's proposed decisions. Never merges |
 | 5 Triage | only on judgment calls | Runs `/triage-pr` on the PR, announced, not asked |
 
@@ -307,7 +304,6 @@ install and build.
   per-PR branch `qa-evidence/pr-<n>` (never the feature branch), linked from
   `raw.githubusercontent.com`. A re-run finds the comment by its marker as the first line and
   edits it in place. Every failure here is logged and swallowed.
-- **One run metrics comment**, last, from `scripts/run-metrics.mjs`. Diagnostic only.
 
 ## The pipeline workflow
 
@@ -371,7 +367,7 @@ main-thread skill (it holds human gates) that drives their threads to zero:
 2. At the keyboard: `/implement-issue <n>`. Headless: run the workflow with
    `{ issue: <n>, kitConfig }` (add `qa: false` where no device is reliable), then
    `/triage-pr <pr>` by hand.
-3. Review the PR: one pipeline comment, one metrics comment, maybe one visual summary.
+3. Review the PR: one pipeline comment, maybe one visual summary.
 4. Merge when satisfied. The pipeline never merges.
 
 ## Overnight runbook
