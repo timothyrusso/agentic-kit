@@ -9,9 +9,13 @@ export interface PackageJson {
 }
 
 /**
- * The scripts `init` adds. `check` runs every gate; the catalog checks pass with a SKIP note until
- * `kit.config.json` gains an `i18n` section, `check:arch` until `featuresRoot` or `appRoot` exists
- * and `check:adr` while there is no `docs/adr/`, so the script never needs editing as the app grows.
+ * The scripts `init` adds. `check` runs every gate. `check:ci` is the part of it `pr-checks.yml` runs
+ * in one step: the workflow gives `check:arch` a step of its own and runs jest as `test:coverage`, so
+ * each runs once. A new gate goes in `check:ci`, and `check` and CI both pick it up.
+ *
+ * The catalog checks pass with a SKIP note until `kit.config.json` gains an `i18n` section,
+ * `check:arch` until `featuresRoot` or `appRoot` exists and `check:adr` while there is no
+ * `docs/adr/`, so the scripts never need editing as the app grows.
  */
 export const APP_SCRIPTS: Readonly<Record<string, string>> = {
   lint: 'biome check . && eslint .',
@@ -25,8 +29,9 @@ export const APP_SCRIPTS: Readonly<Record<string, string>> = {
   'check:adr': 'config-presets check-adr',
   test: 'jest --passWithNoTests',
   'test:coverage': 'jest --coverage --passWithNoTests',
-  check:
-    'npm run lint && npm run typecheck && npm run check:text && npm run check:arch && npm run check:i18n && npm run check:unused-keys && npm run check:hooks && npm run check:adr && npm run test',
+  'check:ci':
+    'npm run lint && npm run typecheck && npm run check:text && npm run check:i18n && npm run check:unused-keys && npm run check:hooks && npm run check:adr',
+  check: 'npm run check:ci && npm run check:arch && npm run test',
 };
 
 /** The `prepare` step that installs the git hooks. */
