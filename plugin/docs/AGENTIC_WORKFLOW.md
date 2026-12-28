@@ -55,7 +55,7 @@ One file at the app root, read by every package, agent and skill. `npx
 | `projectName` | Every prompt; the run comment and visual summary markers (`<!-- <slug>:pipeline-run -->`, `<!-- <slug>:visual-summary -->`) |
 | `featuresRoot`, `appRoot` | explorer, feature-builder, code-reviewer, finding-vetter, and the lint and dependency rules |
 | `github.*` | write-issue (Status `todo`), the pipeline's PR wiring (the issue's own item to Status `inProgress`). `statusOptions.done` is optional: the plugin never sets Done |
-| `qa.targets` | The QA surfaces the explorer may choose, and the fallback when it cannot |
+| `qa.targets` | The surfaces QA can run on, and the fallback when the explorer cannot decide |
 | `qa.simulator`, `qa.metroPort` | qa-engineer (device and Metro port), qa-web-engineer (port) |
 | `qa.baseline` | qa-baseline: the standing checks run for every feature |
 | `lint.allowedHooksInViews` | `arch/prefer-viewmodel`, feature-builder and code-reviewer |
@@ -373,6 +373,9 @@ What counts as checked:
   run is at most `INCOMPLETE`.
 - **Nothing to test at runtime** (the explorer returns empty `qaTargets`): QA is not needed, and the
   run can be `PASSED`.
+- **A surface outside `qa.targets`**: the explorer names it anyway and no lane runs on it. When it is
+  the only one the issue needs, runtime QA is not checked; otherwise the criteria no other lane could
+  pass are not checked.
 - **A refuted finding** is not something wrong. A criterion whose `FAIL` was refuted still needs a
   `PASS` from a lane.
 
