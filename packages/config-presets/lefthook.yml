@@ -3,8 +3,9 @@
 # request, so a hook skipped locally only moves the failure to the PR.
 # NOTE: relative imports are caught by ESLint (`arch/no-relative-imports`), so there is no grep.
 
-# NOTE: `piped` runs the commands one at a time, by priority: Biome fixes and restages the files
-# first, so ESLint and the text check read what is committed. A failure skips the rest.
+# NOTE: `piped` runs the commands one at a time, by priority: Biome fixes the files first, so ESLint
+# and the text check read the fixed content, which lefthook restages when the hook ends. A failure
+# skips the rest.
 pre-commit:
   piped: true
   commands:
