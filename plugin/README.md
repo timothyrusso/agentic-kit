@@ -44,8 +44,9 @@ plugin or the app. Skills are invoked as
 2. `/implement-issue <n>` judges the issue, grills only when needed, then runs the workflow:
    explore, build (a PR from `feature/<n>`), wire the PR (assignee, board, status in progress),
    code review in parallel with device and web QA, one vetter per blocking finding, a bounded fix
-   loop, one consolidated run comment, and a visual summary of the QA screenshots. Then it runs
-   `/triage-pr` on the bot reviews. When the app has `docs/adr/`, the
+   loop, one consolidated run comment, and a visual summary of the QA screenshots. The run ends as
+   `PASSED`, `INCOMPLETE` (nothing wrong found, but something was not checked) or `NOT PASSED`.
+   Then it runs `/triage-pr` on the bot reviews. When the app has `docs/adr/`, the
    builder writes one record per `### Decisions` entry and only proposes the decisions it made on
    its own: they come back as `proposedDecisions`, under "Needs attention" in the run comment, for
    a human yes or no. The explorer and the code reviewer read the log.
@@ -58,7 +59,7 @@ plugin or the app. Skills are invoked as
 | `projectName` | every prompt, and the run comment and visual summary markers (`<!-- <slug>:pipeline-run -->`, `<!-- <slug>:visual-summary -->`) |
 | `featuresRoot`, `appRoot` | explorer, feature-builder, code-reviewer, finding-vetter |
 | `github.projectNumber`, `projectId`, `statusFieldId`, `statusOptions`, `labels` | write-issue (Status `todo`), the workflow's PR wiring (the issue's own item to Status `inProgress`); `statusOptions.done` is optional, the board's built-in workflows set Done |
-| `qa.targets` | the QA surfaces the explorer may choose, and the fallback when it cannot decide |
+| `qa.targets` | the surfaces QA can run on, and the fallback when the explorer cannot decide |
 | `qa.simulator`, `qa.metroPort` | qa-engineer (device choice, Metro port), qa-web-engineer (port) |
 | `qa.baseline` | qa-baseline: `setup`, `launch`, `firstScreens`, `navigation` |
 | `lint.allowedHooksInViews` | feature-builder and code-reviewer (the ViewModel contract) |

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { pipelineMeta, runPipeline } from './pipelineHarness.mjs';
 
 const kitConfig = {
@@ -68,7 +70,8 @@ describe('implement-issue-pipeline: stages', () => {
       qaVerdict: 'skipped',
       qaWebVerdict: 'skipped',
       reviewVerdict: 'PASS',
-      passed: true,
+      result: 'INCOMPLETE',
+      passed: false,
     });
   });
 
@@ -177,6 +180,17 @@ describe('implement-issue-pipeline: QA targets', () => {
     expect(keys(calls)).not.toContain('qa-web-engineer');
   });
 
+  it('tells the explorer to name a surface the app has no QA target for', async () => {
+    const { calls } = await runPipeline({ issue: 1, kitConfig: { projectName: 'acme', qa: { targets: ['mobile'] } } });
+    const explorerDoc = readFileSync(new URL('../../plugin/agents/explorer.md', import.meta.url), 'utf8');
+    for (const text of [calls.find(call => call.key === 'explorer').prompt, explorerDoc]) {
+      const plain = text.replace(/[*`\\]/g, '').replace(/\s+/g, ' ');
+      expect(plain).toMatch(/name every surface the issue needs, even one that is not in/i);
+      expect(plain).toMatch(/no acceptance criterion (can be verified|is verifiable) at runtime on any surface/i);
+      expect(plain).not.toMatch(/choose only among/i);
+    }
+  });
+
   it('lets an explicit qaTargets override win', async () => {
     const { calls } = await runPipeline({ issue: 1, kitConfig, qaTargets: [] });
     expect(keys(calls)).not.toContain('qa-engineer');
@@ -187,7 +201,7 @@ describe('implement-issue-pipeline: QA targets', () => {
 describe('implement-issue-pipeline: fix loop', () => {
   it('fixes a confirmed review finding once, then passes', async () => {
     const { result, calls } = await runPipeline(
-      { issue: 8, kitConfig, qa: false },
+      { issue: 8, kitConfig },
       {
         'code-reviewer': (_prompt, count) =>
           count === 1
@@ -201,7 +215,7 @@ describe('implement-issue-pipeline: fix loop', () => {
 
   it('stops as stuck when the same findings come back', async () => {
     const { result } = await runPipeline(
-      { issue: 8, kitConfig, qa: false, maxFix: 5 },
+      { issue: 8, kitConfig, maxFix: 5 },
       { 'code-reviewer': { verdict: 'CHANGES-REQUESTED', blockingFindings: ['a.ts:1 bug'], report: 'r' } },
     );
     expect(result).toMatchObject({ fixAttempts: 1, stuck: true, passed: false });
@@ -210,7 +224,7 @@ describe('implement-issue-pipeline: fix loop', () => {
 
   it('never fixes a refuted finding', async () => {
     const { result, calls } = await runPipeline(
-      { issue: 8, kitConfig, qa: false },
+      { issue: 8, kitConfig },
       {
         'code-reviewer': { verdict: 'CHANGES-REQUESTED', blockingFindings: ['a.ts:1 bug'], report: 'r' },
         'finding-vetter': { verdict: 'refuted', reason: 'a.ts:1 is fine' },
@@ -219,6 +233,361 @@ describe('implement-issue-pipeline: fix loop', () => {
     expect(keys(calls).filter(key => key === 'feature-builder')).toHaveLength(1);
     expect(result).toMatchObject({ fixAttempts: 0, passed: true });
     expect(result.refuted).toHaveLength(1);
+  });
+});
+
+describe('implement-issue-pipeline: result', () => {
+  const anItem = overrides => ({
+    id: 'T01',
+    criterion: 'it works',
+    class: 'flow',
+    verdict: 'PASS',
+    note: 'ok',
+    ...overrides,
+  });
+  const aQaResult = overrides => ({
+    items: [anItem()],
+    baseline: [{ check: 'App startup', pass: true }],
+    blockingFindings: [],
+    report: 'qa report',
+    ...overrides,
+  });
+  const aReview = overrides => ({ verdict: 'PASS', blockingFindings: [], report: 'review report', ...overrides });
+  const anExploration = overrides => ({
+    report: 'map',
+    qaTargets: ['mobile'],
+    qaTargetsReason: 'a screen',
+    visualSubjects: [],
+    ...overrides,
+  });
+  const refuted = { verdict: 'refuted', reason: 'the code is fine' };
+  const run = (overrides, args) => runPipeline({ issue: 8, kitConfig, ...args }, overrides);
+  const commentOf = calls => calls.find(call => call.key === 'report').prompt;
+  const fixesOf = calls => calls.filter(call => call.options.label?.startsWith('fix:'));
+  const vetsOf = calls => calls.filter(call => call.key === 'finding-vetter');
+
+  it('is PASSED when every lane ran and every criterion has a PASS', async () => {
+    const { result, calls } = await run();
+    expect(result).toMatchObject({ result: 'PASSED', passed: true, unchecked: [] });
+    expect(commentOf(calls)).toContain('issue #8 · PASSED');
+  });
+
+  it('is INCOMPLETE when QA could not run', async () => {
+    const { result, calls } = await run({
+      'qa-engineer': aQaResult({ items: [], baseline: [], notPerformedReason: 'no device available' }),
+    });
+    expect(result).toMatchObject({
+      result: 'INCOMPLETE',
+      passed: false,
+      unchecked: [{ what: 'device QA', why: 'no device available' }],
+    });
+    expect(commentOf(calls)).toContain('issue #8 · INCOMPLETE');
+    expect(commentOf(calls)).toContain('**Needs attention:**\n- not checked: device QA: no device available');
+    expect(fixesOf(calls)).toEqual([]);
+  });
+
+  it('is INCOMPLETE when QA reports no criterion at all', async () => {
+    const { result } = await run({ 'qa-engineer': aQaResult({ items: [] }) });
+    expect(result).toMatchObject({
+      result: 'INCOMPLETE',
+      unchecked: [{ what: 'device QA', why: 'it reported no acceptance criterion' }],
+    });
+  });
+
+  it.each(['BLOCKED', 'NEEDS-REVIEW'])('is INCOMPLETE when a criterion is only %s', async verdict => {
+    const { result, calls } = await run({
+      'qa-engineer': aQaResult({
+        items: [anItem(), anItem({ id: 'T02', criterion: 'it syncs', verdict, note: 'login wall' })],
+      }),
+    });
+    expect(result).toMatchObject({
+      result: 'INCOMPLETE',
+      passed: false,
+      unchecked: [{ what: 'it syncs', why: `device QA ${verdict} (T02: login wall)` }],
+    });
+    expect(commentOf(calls)).toContain(`- not checked: it syncs: device QA ${verdict} (T02: login wall)`);
+  });
+
+  it('is INCOMPLETE when every criterion is BLOCKED', async () => {
+    const { result } = await run({
+      'qa-engineer': aQaResult({
+        items: [anItem({ verdict: 'BLOCKED' }), anItem({ id: 'T02', criterion: 'it syncs', verdict: 'BLOCKED' })],
+      }),
+    });
+    expect(result.result).toBe('INCOMPLETE');
+    expect(result.unchecked.map(u => u.what)).toEqual(['it works', 'it syncs']);
+  });
+
+  it('counts a criterion blocked in one lane and passed in the other as checked', async () => {
+    const { result } = await run(
+      {
+        'qa-engineer': aQaResult({ items: [anItem({ criterion: '- [ ] It  works.', verdict: 'BLOCKED' })] }),
+        'qa-web-engineer': aQaResult({ items: [anItem({ id: 'W01' })] }),
+      },
+      { qaTargets: ['mobile', 'web'] },
+    );
+    expect(result).toMatchObject({ result: 'PASSED', unchecked: [] });
+  });
+
+  it('keeps criteria that differ only by a symbol apart', async () => {
+    const { result } = await run({
+      'qa-engineer': aQaResult({
+        items: [anItem({ criterion: 'shows > 5' }), anItem({ id: 'T02', criterion: 'shows < 5', verdict: 'BLOCKED' })],
+      }),
+    });
+    expect(result.unchecked.map(u => u.what)).toEqual(['shows < 5']);
+  });
+
+  it('is INCOMPLETE when one targeted lane did not run, even if the other passes everything', async () => {
+    const { result } = await run(
+      { 'qa-web-engineer': aQaResult({ items: [], notPerformedReason: 'no web server' }) },
+      { qaTargets: ['mobile', 'web'] },
+    );
+    expect(result).toMatchObject({
+      result: 'INCOMPLETE',
+      unchecked: [{ what: 'web QA', why: 'no web server' }],
+    });
+  });
+
+  it('is NOT PASSED on a failed baseline check without a listed finding, and starts a fix round', async () => {
+    const { result, calls } = await run({
+      'qa-engineer': aQaResult({
+        baseline: [{ check: 'App startup', pass: false }],
+        report: '## Device QA: FAIL\n- App startup: red-box on launch',
+      }),
+    });
+    expect(result).toMatchObject({ result: 'NOT PASSED', passed: false, fixAttempts: 1, stuck: true });
+    expect(commentOf(calls)).toContain('issue #8 · NOT PASSED');
+    expect(fixesOf(calls)[0].prompt).toContain(
+      '1. [qa] Baseline check failed: App startup. QA report: - App startup: red-box on launch',
+    );
+  });
+
+  it('is PASSED once a fix round clears the failed baseline check', async () => {
+    const { result } = await run({
+      'qa-engineer': (_prompt, count) => aQaResult({ baseline: [{ check: 'App startup', pass: count > 1 }] }),
+    });
+    expect(result).toMatchObject({ result: 'PASSED', fixAttempts: 1, outstanding: [] });
+  });
+
+  it('is NOT PASSED on a failed baseline check of a lane that then could not go on', async () => {
+    const { result } = await run({
+      'qa-engineer': aQaResult({
+        items: [],
+        baseline: [{ check: 'App startup', pass: false }],
+        notPerformedReason: 'the app crashes on launch',
+      }),
+    });
+    expect(result).toMatchObject({ result: 'NOT PASSED', qaVerdict: 'NOT_PERFORMED' });
+  });
+
+  it('is NOT PASSED on CHANGES-REQUESTED without a listed finding, and fixes from the report', async () => {
+    const { result, calls } = await run({
+      'code-reviewer': aReview({ verdict: 'CHANGES-REQUESTED', report: 'a.ts:1 drops the error' }),
+    });
+    expect(result).toMatchObject({ result: 'NOT PASSED', passed: false });
+    expect(fixesOf(calls)[0].prompt).toContain('a.ts:1 drops the error');
+    expect(commentOf(calls)).toContain(
+      '- outstanding [review] The reviewer requested changes without listing a finding: see the code review report',
+    );
+  });
+
+  it('is NOT PASSED on CHANGES-REQUESTED with neither a finding nor a report', async () => {
+    const { result, calls } = await run({ 'code-reviewer': aReview({ verdict: 'CHANGES-REQUESTED', report: '' }) });
+    expect(result.result).toBe('NOT PASSED');
+    expect(fixesOf(calls)[0].prompt).toContain('its report is empty');
+  });
+
+  it('is NOT PASSED on a finding the reviewer listed next to a PASS verdict', async () => {
+    const { result } = await run({ 'code-reviewer': aReview({ blockingFindings: ['a.ts:1 bug'] }) });
+    expect(result.result).toBe('NOT PASSED');
+  });
+
+  it('is NOT PASSED on a suspect finding, without a fix round', async () => {
+    const { result, calls } = await run({
+      'qa-engineer': aQaResult({ items: [anItem({ verdict: 'FAIL', note: 'not tappable' })] }),
+      'finding-vetter': { verdict: 'suspect', reason: 'needs a device' },
+    });
+    expect(result).toMatchObject({ result: 'NOT PASSED', fixAttempts: 0, unchecked: [] });
+    expect(fixesOf(calls)).toEqual([]);
+  });
+
+  it('is PASSED when every problem behind CHANGES-REQUESTED was refuted', async () => {
+    const { result } = await run({
+      'code-reviewer': aReview({ verdict: 'CHANGES-REQUESTED' }),
+      'finding-vetter': refuted,
+    });
+    expect(result).toMatchObject({ result: 'PASSED', reviewVerdict: 'CHANGES-REQUESTED', fixAttempts: 0 });
+  });
+
+  it('is PASSED when the finding of a failed baseline check was refuted', async () => {
+    const { result } = await run({
+      'qa-engineer': aQaResult({ baseline: [{ check: 'App startup', pass: false }] }),
+      'finding-vetter': refuted,
+    });
+    expect(result).toMatchObject({ result: 'PASSED', fixAttempts: 0 });
+  });
+
+  it('is INCOMPLETE when a criterion has a refuted FAIL and no PASS', async () => {
+    const { result } = await run({
+      'qa-engineer': aQaResult({ items: [anItem({ verdict: 'FAIL', note: 'wrong label' })] }),
+      'finding-vetter': refuted,
+    });
+    expect(result).toMatchObject({
+      result: 'INCOMPLETE',
+      fixAttempts: 0,
+      unchecked: [{ what: 'it works', why: 'device QA FAIL, refuted by vetting (T01: wrong label)' }],
+    });
+  });
+
+  it('is PASSED when a criterion has a refuted FAIL in one lane and a PASS in the other', async () => {
+    const { result } = await run(
+      { 'qa-engineer': aQaResult({ items: [anItem({ verdict: 'FAIL' })] }), 'finding-vetter': refuted },
+      { qaTargets: ['mobile', 'web'] },
+    );
+    expect(result.result).toBe('PASSED');
+  });
+
+  it('does not let a refuted finding hide a failure QA did not list', async () => {
+    const { result, calls } = await run({
+      'qa-engineer': aQaResult({
+        items: [
+          anItem({ verdict: 'FAIL', note: 'a' }),
+          anItem({ id: 'T02', criterion: 'it syncs', verdict: 'FAIL', note: 'b' }),
+        ],
+        baseline: [{ check: 'App startup', pass: false }],
+        blockingFindings: ['[flow] T01: broken after App startup, unlike T02'],
+      }),
+      'finding-vetter': prompt => (prompt.includes('[flow] T01') ? refuted : { verdict: 'confirmed', reason: 'real' }),
+    });
+    expect(result.result).toBe('NOT PASSED');
+    expect(result.outstanding.map(f => f.text)).toEqual(['T02 (it syncs): b', 'Baseline check failed: App startup']);
+    expect(result.refuted).toHaveLength(1);
+    expect(fixesOf(calls)).toHaveLength(1);
+  });
+
+  it.each([
+    ['names the check in its category tag', '[navigation] T03: back button not tappable'],
+    ['names the check without a colon', '[flow] T03 is broken after Navigation'],
+    ['names the check next to an item id', '[flow] T03 Navigation: back button not tappable'],
+    ['is a baseline finding of a longer check name', '[baseline] Navigation back: not tappable'],
+  ])('does not let a refuted finding hide a failed baseline check when it %s', async (_case, listed) => {
+    const { result, calls } = await run(
+      {
+        'qa-engineer': aQaResult({
+          items: [anItem({ id: 'T03', verdict: 'FAIL', note: 'not tappable' })],
+          baseline: [{ check: 'Navigation', pass: false }],
+          blockingFindings: [listed],
+        }),
+        'finding-vetter': prompt =>
+          prompt.includes('Baseline check failed: Navigation') ? { verdict: 'confirmed', reason: 'real' } : refuted,
+      },
+      { qaTargets: ['mobile', 'web'] },
+    );
+    expect(result).toMatchObject({ result: 'NOT PASSED', passed: false });
+    expect(result.outstanding.map(f => f.text)).toEqual(['Baseline check failed: Navigation']);
+    expect(fixesOf(calls)).toHaveLength(1);
+  });
+
+  it('does not let a refuted finding without a colon hide another failed item', async () => {
+    const { result } = await run({
+      'qa-engineer': aQaResult({
+        items: [
+          anItem({ verdict: 'FAIL', note: 'a' }),
+          anItem({ id: 'T02', criterion: 'it syncs', verdict: 'FAIL', note: 'b' }),
+        ],
+        blockingFindings: ['[flow] T01 is broken, unlike T02'],
+      }),
+      'finding-vetter': prompt =>
+        prompt.includes('T02 (it syncs): b') ? { verdict: 'confirmed', reason: 'real' } : refuted,
+    });
+    expect(result.result).toBe('NOT PASSED');
+    expect(result.outstanding.map(f => f.text)).toEqual(['T02 (it syncs): b']);
+  });
+
+  it('vets a failure QA listed only once', async () => {
+    const { calls } = await run(
+      {
+        'qa-engineer': aQaResult({
+          items: [anItem({ verdict: 'FAIL' })],
+          baseline: [{ check: 'App startup', pass: false }],
+          blockingFindings: ['[flow] T01: broken', '[baseline] App startup: red-box'],
+        }),
+      },
+      { maxFix: 0 },
+    );
+    expect(vetsOf(calls)).toHaveLength(2);
+  });
+
+  it('can be PASSED without QA when the explorer finds nothing to test at runtime', async () => {
+    const { result, calls } = await run({ explorer: anExploration({ qaTargets: [] }) });
+    expect(result).toMatchObject({ result: 'PASSED', passed: true, qaVerdict: 'skipped', unchecked: [] });
+    expect(commentOf(calls)).toContain('_skipped: no mobile surface for this issue_');
+  });
+
+  it.each([
+    [{ qa: false }, 'runtime QA', 'turned off by the caller (qa: false)'],
+    [{ qaTargets: [] }, 'runtime QA', 'turned off by the caller (qaTargets: [])'],
+    [{ review: false }, 'code review', 'turned off by the caller (review: false)'],
+  ])('is at most INCOMPLETE with %j, and the comment says so', async (args, what, why) => {
+    const { result, calls } = await run({}, args);
+    expect(result).toMatchObject({ result: 'INCOMPLETE', passed: false, unchecked: [{ what, why }] });
+    expect(commentOf(calls)).toContain(`- not checked: ${what}: ${why}`);
+    expect(commentOf(calls)).toContain(`_skipped: ${why}_`);
+  });
+
+  it('is INCOMPLETE with qa: false even when the explorer finds nothing to test', async () => {
+    const { result } = await run({ explorer: anExploration({ qaTargets: [] }) }, { qa: false });
+    expect(result.result).toBe('INCOMPLETE');
+  });
+
+  it('is INCOMPLETE when the app cannot run QA on the surface the explorer chose', async () => {
+    const { result } = await run(
+      { explorer: anExploration({ qaTargets: ['web'] }) },
+      { kitConfig: { ...kitConfig, qa: { targets: ['mobile'] } } },
+    );
+    expect(result).toMatchObject({ result: 'INCOMPLETE', unchecked: [{ what: 'runtime QA' }] });
+  });
+
+  it('is INCOMPLETE when one of the two surfaces the issue needs has no QA target', async () => {
+    const { result, calls } = await run(
+      {
+        explorer: anExploration({ qaTargets: ['mobile', 'web'] }),
+        'qa-engineer': aQaResult({
+          items: [
+            anItem(),
+            anItem({ id: 'T02', criterion: 'the story renders', verdict: 'BLOCKED', note: 'web-only' }),
+          ],
+        }),
+      },
+      { kitConfig: { ...kitConfig, qa: { targets: ['mobile'] } } },
+    );
+    expect(result).toMatchObject({ result: 'INCOMPLETE', unchecked: [{ what: 'the story renders' }] });
+    expect(commentOf(calls)).toContain(
+      '_skipped: this issue needs web QA, but "web" is not in qa.targets of kit.config.json_',
+    );
+  });
+
+  it('stays NOT PASSED when something is wrong and a lane is turned off', async () => {
+    const { result } = await run(
+      { 'code-reviewer': aReview({ verdict: 'CHANGES-REQUESTED', blockingFindings: ['a.ts:1 bug'] }) },
+      { qa: false },
+    );
+    expect(result).toMatchObject({ result: 'NOT PASSED', unchecked: [{ what: 'runtime QA' }] });
+  });
+
+  it('reports ABORTED when a lane returns nothing', async () => {
+    const prompts = [];
+    await expect(
+      run({
+        'code-reviewer': null,
+        report: prompt => {
+          prompts.push(prompt);
+          return 'posted';
+        },
+      }),
+    ).rejects.toThrow('code-reviewer returned no result');
+    expect(prompts[0]).toContain('issue #8 · ABORTED at verify');
   });
 });
 
@@ -233,7 +602,7 @@ describe('implement-issue-pipeline: proposed decisions', () => {
 
   it('lists every proposal under Needs attention, returns them and leaves passed alone', async () => {
     const { result, calls } = await runPipeline(
-      { issue: 8, kitConfig, qa: false },
+      { issue: 8, kitConfig },
       {
         'feature-builder': builtWith([
           {
@@ -259,7 +628,7 @@ describe('implement-issue-pipeline: proposed decisions', () => {
 
   it('adds the proposals of a fix round to the build ones', async () => {
     const { result, calls } = await runPipeline(
-      { issue: 8, kitConfig, qa: false },
+      { issue: 8, kitConfig },
       {
         'feature-builder': (_prompt, count) =>
           count === 1
@@ -279,15 +648,15 @@ describe('implement-issue-pipeline: proposed decisions', () => {
   });
 
   it('keeps the run comment unchanged when there is no proposal', async () => {
-    const omitted = await runPipeline({ issue: 8, kitConfig, qa: false });
-    const empty = await runPipeline({ issue: 8, kitConfig, qa: false }, { 'feature-builder': builtWith([]) });
+    const omitted = await runPipeline({ issue: 8, kitConfig });
+    const empty = await runPipeline({ issue: 8, kitConfig }, { 'feature-builder': builtWith([]) });
     expect(reportOf(empty.calls)).toBe(reportOf(omitted.calls));
     expect(reportOf(omitted.calls)).not.toContain('Needs attention');
     expect(omitted.result.proposedDecisions).toEqual([]);
   });
 
   it('asks the builder to record only Decisions entries and to propose the rest', async () => {
-    const { calls } = await runPipeline({ issue: 8, kitConfig, qa: false });
+    const { calls } = await runPipeline({ issue: 8, kitConfig });
     const build = calls.find(call => call.key === 'feature-builder').prompt;
     expect(build).toContain('decision record only for a `### Decisions` entry');
     expect(build).toContain('`proposedDecisions`');
@@ -295,9 +664,9 @@ describe('implement-issue-pipeline: proposed decisions', () => {
 
   it('hands the clarifications to the reviewer, so their Decisions entries count', async () => {
     const clarifications = '### Decisions\n#### Keep one store\n- **Decision:** one store';
-    const { calls } = await runPipeline({ issue: 8, kitConfig, qa: false, clarifications });
+    const { calls } = await runPipeline({ issue: 8, kitConfig, clarifications });
     expect(calls.find(call => call.key === 'code-reviewer').prompt).toContain('#### Keep one store');
-    const plain = await runPipeline({ issue: 8, kitConfig, qa: false });
+    const plain = await runPipeline({ issue: 8, kitConfig });
     expect(plain.calls.find(call => call.key === 'code-reviewer').prompt).not.toContain('Clarifications');
   });
 });

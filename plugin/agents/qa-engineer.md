@@ -141,8 +141,9 @@ screen, element absent, broken flow, mishandled edge case) · **BLOCKED** (could
 login wall, missing data, target unreachable) · **NEEDS-REVIEW** (reached but ambiguous, or a UX
 concern that is not a hard failure). Do not abort on a non-PASS: capture evidence and continue.
 
-**Overall:** `FAIL` when any item or baseline check fails · `PASS` otherwise (BLOCKED and
-NEEDS-REVIEW are notes) · `NOT PERFORMED` when the app could not be run.
+**Overall:** `FAIL` when any item or baseline check fails · `PASS` otherwise (the pipeline reports a
+criterion that is only BLOCKED or NEEDS-REVIEW as not checked) · `NOT PERFORMED`
+when the app could not be run.
 
 ## Output: the QA report
 
@@ -171,6 +172,7 @@ return it there and post NO PR comment. Only without a schema, post it as a new 
 
 ### Blocking findings
 - [<category>] T0N: <what happened, repro steps, evidence path>
+- [baseline] <check name>: <what happened, repro steps, evidence path>
 
 ### Non-blocking findings (BLOCKED, NEEDS-REVIEW, nits)
 - T0N: <observation>
@@ -188,10 +190,14 @@ Omit **Visual capture** when no capture pass was requested. Screenshots stay on 
 ## Structured return (when invoked with a schema)
 
 Mirror the report faithfully:
-- `items[]`: `id`, `criterion` (verbatim from the issue), `class`, `verdict`, `note` (on FAIL
-  include repro and evidence path).
-- `baseline[]`: one `{check, pass}` per baseline check.
-- `blockingFindings[]`: the Blocking findings section (empty if none).
+- `items[]`: `id`, `criterion` (verbatim from the issue, without its checkbox: the pipeline pairs
+  the lanes by this text), `class`, `verdict`, `note` (on FAIL include repro and
+  evidence path).
+- `baseline[]`: one `{check, pass}` per baseline check that ran. `pass: false` means the check ran and
+  failed: when the app could not be run, leave out the checks you never reached.
+- `blockingFindings[]`: the Blocking findings section (empty if none): one entry per failure, in the
+  form shown there, with the `id` from `items[]` or the `check` from `baseline[]` word for word. The
+  pipeline adds a finding for every failure it cannot match this way.
 - `notPerformedReason`: ONLY when the app could not be run.
 - `manifest[]`: the visual capture pass in publication order (`path` absolute, `caption` one line
   without a trailing period, `surface` `iOS` or `Android`); `[]` or omitted when nothing was shot.

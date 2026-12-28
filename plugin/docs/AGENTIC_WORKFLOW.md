@@ -55,7 +55,7 @@ One file at the app root, read by every package, agent and skill. `npx
 | `projectName` | Every prompt; the run comment and visual summary markers (`<!-- <slug>:pipeline-run -->`, `<!-- <slug>:visual-summary -->`) |
 | `featuresRoot`, `appRoot` | explorer, feature-builder, code-reviewer, finding-vetter, and the lint and dependency rules |
 | `github.*` | write-issue (Status `todo`), the pipeline's PR wiring (the issue's own item to Status `inProgress`). `statusOptions.done` is optional: the plugin never sets Done |
-| `qa.targets` | The QA surfaces the explorer may choose, and the fallback when it cannot |
+| `qa.targets` | The surfaces QA can run on, and the fallback when the explorer cannot decide |
 | `qa.simulator`, `qa.metroPort` | qa-engineer (device and Metro port), qa-web-engineer (port) |
 | `qa.baseline` | qa-baseline: the standing checks run for every feature |
 | `lint.allowedHooksInViews` | `arch/prefer-viewmodel`, feature-builder and code-reviewer |
@@ -276,7 +276,7 @@ or a web page never counts as your choice.
 | 1 Judge | only on doubts | Two lenses: is it clear enough to build, and is it a good idea. Doubts with teeth start `grilling`; the answers are folded back into the issue body with your approval, a settled design decision as a `### Decisions` entry ([decision log](#how-the-pipeline-uses-it)) |
 | 2 Announce | no | States its reading and proceeds without waiting: interrupt if it is wrong |
 | 3 Delegate | no | Runs the workflow with `{ issue, kitConfig, ...overrides }` |
-| 4 Report | no | PR link, verdicts, fix rounds, anything outstanding, the builder's proposed decisions. Never merges |
+| 4 Report | no | PR link, the result (`PASSED`, `INCOMPLETE` or `NOT PASSED`), verdicts, fix rounds, anything outstanding or not checked, the builder's proposed decisions. Never merges |
 | 5 Triage | only on judgment calls | Runs `/triage-pr` on the PR, announced, not asked |
 
 Flags are overrides; the defaults live in the workflow. `--skip-triage` is the one skill-local
@@ -297,8 +297,9 @@ install and build.
   the merge closes the issue, so enable them on the board: the plugin never sets Done, and
   `github.statusOptions.done` is optional. Without the `project` scope on the gh token the board
   move is skipped with the remediation `gh auth refresh -s project`, and the run carries on.
-- **One pipeline comment**, posted at the end even when a stage aborts: a status header plus
-  collapsible build, review, QA and vetting reports. Agents never post their own comments.
+- **One pipeline comment**, posted at the end even when a stage aborts: a status header (the
+  [result](#the-result), or `ABORTED`) plus collapsible build, review, QA and vetting reports.
+  Agents never post their own comments.
 - **At most one visual summary comment**, only when the explorer proposed visual subjects: up to
   four after-only screenshots from device QA, downscaled and converted to WebP, pushed to the
   per-PR branch `qa-evidence/pr-<n>` (never the feature branch), linked from
@@ -311,7 +312,12 @@ install and build.
 gate-free: clarification happens before it, approval at PR review.
 
 - **Per-criterion QA.** QA returns one item per test (id, the criterion it verifies, verdict,
-  note); the overall verdict is derived in code, so PASS means every criterion passed.
+  note), and the lane verdict is derived in code: `FAIL` when an item, a baseline check or a listed
+  finding fails. A lane `PASS` only means that nothing failed there; the [result](#the-result)
+  says whether everything was checked.
+- **Every failure is a finding.** A failed item or baseline check that QA did not list, and a
+  `CHANGES-REQUESTED` without a listed finding, become findings of their own, so they are vetted
+  and fixed like the others.
 - **Adversarial vetting.** Every blocking finding gets a `finding-vetter` that tries to refute it
   against the diff, the code and the QA evidence. Refuted findings are dropped and reported;
   device claims that cannot be verified without driving the app again become `suspects`, never
@@ -322,7 +328,7 @@ gate-free: clarification happens before it, approval at PR review.
 - **Decisions.** The builder records each `### Decisions` entry of the issue (or of
   `clarifications`) and returns any decision it made on its own as `proposedDecisions`, listed
   under "Needs attention" in the run comment, proposals from fix rounds included. They never
-  affect `passed`.
+  affect the result.
 - **Device readiness.** qa-engineer pins one device (a physical device, else a booted or bootable
   iOS simulator, else an Android emulator, else `QA NOT PERFORMED`) and skips the native build
   when the diff is JS-only on a warm device.
@@ -341,8 +347,37 @@ gate-free: clarification happens before it, approval at PR review.
 | `maxFix` | `2` | Fix round cap |
 
 It returns `{ prUrl, explored, reviewVerdict, qaVerdict, qaItems, qaWebVerdict, qaWebItems,
-fixAttempts, stuck, passed, outstanding, suspects, refuted, proposedDecisions }`. A lane that did not run reads
-`'skipped'`.
+fixAttempts, stuck, result, passed, unchecked, outstanding, suspects, refuted, proposedDecisions }`. A
+lane that did not run reads `'skipped'`.
+
+### The result
+
+| Result | When |
+| --- | --- |
+| `NOT PASSED` | Something is wrong: an open or suspect finding, a failed criterion, a failed baseline check, or `CHANGES-REQUESTED` |
+| `INCOMPLETE` | Nothing wrong was found, but something was not checked |
+| `PASSED` | Nothing wrong was found, and everything needed was checked |
+
+`passed` is true only for `PASSED`, and anything that acts on a green run looks for `PASSED` only.
+`INCOMPLETE` is not an error and does not stop a human from merging. `unchecked` lists what was not
+checked and why (`{ what, why }`), and the run comment shows it under "Needs attention". An aborted
+run is `ABORTED` in the comment, and the workflow throws.
+
+What counts as checked:
+
+- **A criterion** needs a `PASS` from at least one QA lane that ran. One that is only `BLOCKED` or
+  `NEEDS-REVIEW` is not checked. A device-only criterion that is `BLOCKED` in web QA is fine when
+  device QA passes it: the lanes are paired by the text of the criterion.
+- **A lane** that was needed but could not run is not checked.
+- **Turned off by the caller** (`qa: false`, `qaTargets: []`, `review: false`): not checked, so the
+  run is at most `INCOMPLETE`.
+- **Nothing to test at runtime** (the explorer returns empty `qaTargets`): QA is not needed, and the
+  run can be `PASSED`.
+- **A surface outside `qa.targets`**: the explorer names it anyway and no lane runs on it. When it is
+  the only one the issue needs, runtime QA is not checked; otherwise the criteria no other lane could
+  pass are not checked.
+- **A refuted finding** is not something wrong. A criterion whose `FAIL` was refuted still needs a
+  `PASS` from a lane.
 
 CI gates every PR regardless: the app's `pr-checks.yml` from `config-presets` runs commitlint,
 the architecture check with one marker comment, `npm run check` and an `expo export` bundle.

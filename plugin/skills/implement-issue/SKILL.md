@@ -100,24 +100,32 @@ entry into a record; the workflow never writes one on its own.
 - The workflow runs explore → build → wire PR → review ∥ QA → finding vetting → bounded auto-fix
   (history-aware, convergence-checked) → ONE consolidated run comment (posted even on an aborted
   run) → visual summary, and returns `{ prUrl, explored, reviewVerdict, qaVerdict, qaItems,
-  qaWebVerdict, qaWebItems, fixAttempts, stuck, passed, outstanding, suspects, refuted,
-  proposedDecisions }`.
+  qaWebVerdict, qaWebItems, fixAttempts, stuck, result, passed, unchecked, outstanding, suspects,
+  refuted, proposedDecisions }`.
 - While it runs, do not poll or narrate; report when it completes.
 
 ## Stage 4: Report
 
 - Report **before** triage starts, so the outcome is visible immediately.
+- Lead with `result`, in these words:
+  - `PASSED`: nothing wrong was found, and everything needed was checked.
+  - `INCOMPLETE`: nothing wrong was found, but something was not checked. List every `unchecked`
+    entry (`what` and `why`). It is not an error and not a pass: the human may merge, knowing what
+    nobody tried. Never call it passed or green.
+  - `NOT PASSED`: something is wrong; the findings below say what. List `unchecked` too when it has
+    entries.
 - Relay: the PR URL, review verdict, QA verdicts (with per-criterion `qaItems` and `qaWebItems`),
   fix attempts, and what needs attention:
   - `outstanding`: confirmed findings left after the fix loop. If `stuck` is true, say the loop
     stopped because a round made no progress.
   - `suspects`: device claims the vetter could not verify; never auto-fixed, always need human
-    eyes, and they block a clean `passed`.
+    eyes, and they make the run `NOT PASSED`.
   - `refuted`: findings the vetter dismissed (so the human can spot-check them).
   - `proposedDecisions`: design choices the builder made on its own (title, decision, reason).
     Each needs a human yes or no. Say that an accepted proposal becomes a record in `docs/adr/`
     only when the human asks for it: neither you nor the pipeline writes one unasked.
-  - Non-blocking notes: BLOCKED or NEEDS-REVIEW items, QA `NOT_PERFORMED`.
+  - BLOCKED or NEEDS-REVIEW items that another lane passed: notes only. The ones nobody passed, and
+    a QA lane that is `NOT_PERFORMED`, are already in `unchecked`.
 - Do not merge the PR.
 
 ## Stage 5: Triage the bot reviews
@@ -133,8 +141,8 @@ threads.
   - **No PR**: the pipeline aborted before the build.
   - **`--worktree`**: the feature branch stays attached to the isolation worktree, so
     `triage-pr`'s checkout fails. Give the user `/triage-pr <pr>` to run once it is removed.
-- Triage still runs when the pipeline returned `outstanding`, `suspects`, `stuck: true` or QA
-  `NOT_PERFORMED`: bot triage is orthogonal.
+- Triage still runs when the pipeline returned `INCOMPLETE`, `outstanding`, `suspects` or
+  `stuck: true`: bot triage is orthogonal.
 - **Workflow raised an error but a PR exists**: no `prUrl` came back, so recover it with
   `gh pr list --head feature/<issue> --json url --jq '.[0].url'` and triage it; if no PR can be
   found, report the failure and stop.
