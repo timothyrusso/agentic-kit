@@ -328,14 +328,17 @@ function placeFields(v) {
 }
 
 /**
- * What makes a finding of a later round the same candidate. A label, a QA item id or a baseline
- * check name says where the finding was seen, not what is wrong, so there the category and the file
- * are part of it. Otherwise it is the text without its line numbers, which move with every fix.
+ * What a finding of a later round is matched on. `id` says where it was seen (a label, a QA item id or
+ * a baseline check name) or, without any of those, is its text. `texts` leave out the line numbers,
+ * which move with every fix. An `id` that is not the text does not say what is wrong, so there the key
+ * needs the category and the file too, and a finding the vetter gave no category has no key.
  */
-function candidateKey(f) {
+function identityFields(f) {
   const id = f.label ? `${f.source}:${f.label}` : findingKey(f);
   const text = `${f.source}:${normalizeText(f.text)}`;
-  return id === text ? text.replace(/(\.[a-z]+):\d+(?:[-:]\d+)*/g, '$1') : [id, f.category, f.file].join(':');
+  const textKey = text.replace(/(\.[a-z]+):\d+(?:[-:]\d+)*/g, '$1');
+  const placeKeys = f.category === 'uncategorised' ? [] : [[id, f.category, f.file].join(':')];
+  return { id, texts: [textKey], keys: id === text ? [textKey] : placeKeys };
 }
 
 /** Lower is stronger. A fallback is weaker than a lesson the vetter chose. */
@@ -346,28 +349,54 @@ function placeRank({ place, fallback }) {
 /** The stronger of two placements of one finding, with the lesson that either of them matched. */
 function strongerPlacement(known, next) {
   const [kept, other] = placeRank(next) < placeRank(known) ? [next, known] : [known, next];
-  return { ...kept, keys: [...known.keys, ...next.keys], lesson: kept.lesson ?? other.lesson };
+  return {
+    ...kept,
+    texts: [...known.texts, ...next.texts],
+    keys: [...known.keys, ...next.keys],
+    lesson: kept.lesson ?? other.lesson,
+  };
+}
+
+/** Whether two findings share a value in one of their identity lists. */
+function shares(field) {
+  return (a, b) => a[field].some(value => b[field].includes(value));
 }
 
 /**
  * Lists the confirmed findings of one vetting round. Findings of the same round are separate problems,
  * so there only an exact repeat is dropped. One that an earlier round listed is not listed again, but
  * a stronger place replaces the earlier one, so each finding is in exactly one of the two lists.
+ *
+ * Keys are compared first. When one side has none, because the vetter gave no category, the same text
+ * and then the same `id` decide, and an earlier finding stands for only one finding of this round.
  */
 function collectPlacements(confirmed) {
   const round = new Map();
   for (const f of confirmed) {
-    const id = `${f.source}:${normalizeText(f.text)}`;
-    const next = { ...f, text: oneLine(f.label ?? f.text, 300), keys: [candidateKey(f)] };
-    round.set(id, round.has(id) ? strongerPlacement(round.get(id), next) : next);
+    const repeat = `${f.source}:${normalizeText(f.text)}`;
+    const next = { ...f, text: oneLine(f.label ?? f.text, 300), ...identityFields(f) };
+    round.set(repeat, round.has(repeat) ? strongerPlacement(round.get(repeat), next) : next);
   }
   const earlier = [...placements];
-  for (const next of round.values()) {
-    const same = earlier.filter(p => p.keys.some(key => next.keys.includes(key)));
-    const known = same.find(p => placeRank(p) <= placeRank(next)) ?? same.find(p => placements.includes(p));
-    if (known && placements.includes(known)) placements[placements.indexOf(known)] = strongerPlacement(known, next);
-    else if (!known) placements.push(next);
+  const unmatched = new Set(round.values());
+  const isUntouched = p => placements.includes(p);
+  const merge = (known, next) => {
+    if (isUntouched(known)) placements[placements.indexOf(known)] = strongerPlacement(known, next);
+    unmatched.delete(next);
+  };
+  for (const next of unmatched) {
+    const same = earlier.filter(p => shares('keys')(p, next));
+    const known = same.find(p => placeRank(p) <= placeRank(next)) ?? same.find(isUntouched);
+    if (known) merge(known, next);
   }
+  for (const isSame of [shares('texts'), (a, b) => a.id === b.id]) {
+    for (const next of unmatched) {
+      const hasNoKey = p => p.keys.length === 0 || next.keys.length === 0;
+      const known = earlier.find(p => isUntouched(p) && hasNoKey(p) && isSame(p, next));
+      if (known) merge(known, next);
+    }
+  }
+  placements.push(...unmatched);
 }
 
 /** The findings a lint rule could have caught. `lesson` is there only when one repeats a lesson. */

@@ -533,7 +533,9 @@ candidate and files one through `/write-issue`, never without your go-ahead.
 - **Every vetting round counts**, so a finding that was fixed is still listed. Findings of the same
   round are all listed. One that comes back in a later round is not listed again: a review finding is
   recognised by its text without the line numbers, a QA finding by its acceptance criterion or
-  baseline check, its category and its file. A review finding in other words is listed again.
+  baseline check, its category and its file. When the vetter gave no category in one of the rounds,
+  the acceptance criterion or baseline check alone is enough. A review finding in other words is
+  listed again.
 - **Defaults.** A vetter answer without the fields counts as `uncategorised` and `unsure`, so it is
   no candidate. Refuted and suspect findings never are.
 - **No effect on the run.** Candidates never change the result or which findings are blocking.

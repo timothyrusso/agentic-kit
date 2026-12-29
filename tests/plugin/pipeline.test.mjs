@@ -1095,6 +1095,100 @@ describe('implement-issue-pipeline: proposed places', () => {
       expect(result.ruleCandidates.map(c => c.text)).toEqual([finding, second]);
       expect(result.proposedPlaces).toEqual([]);
     });
+
+    describe('when the vetter gives no answer in one of them', () => {
+      const crash = '[logic] T01: total is wrong';
+      const flicker = '[visual] T01: list flickers';
+      const aQa = (blockingFindings, overrides) => ({
+        items: [{ id: 'T01', criterion: 'it works', class: 'flow', verdict: 'PASS', note: '' }],
+        baseline: [{ check: 'App startup', pass: true }],
+        blockingFindings,
+        report: 'qa report',
+        ...overrides,
+      });
+      const lanes = {
+        'a QA item': { 'code-reviewer': aReview(), 'qa-engineer': aQa([crash]) },
+        'a QA item in other words': {
+          'code-reviewer': aReview(),
+          'qa-engineer': (_prompt, count) => aQa([count === 1 ? crash : '[logic] T01: the sum is still off']),
+        },
+        'a baseline check': {
+          'code-reviewer': aReview(),
+          'qa-engineer': aQa([], { baseline: [{ check: 'App startup', pass: false }] }),
+        },
+        'the review label': {
+          'code-reviewer': (_prompt, count) => ({
+            ...aReview(),
+            verdict: 'CHANGES-REQUESTED',
+            report: `report ${count}`,
+          }),
+        },
+      };
+      const noAnswers = { nothing: null, 'no fields': { verdict: 'confirmed', reason: 'real' } };
+      const cases = Object.keys(lanes).flatMap(lane =>
+        Object.keys(noAnswers).flatMap(answer => [
+          [lane, answer, 'later'],
+          [lane, answer, 'first'],
+        ]),
+      );
+      const runLane = (lane, first, second) =>
+        run({ ...lane, 'finding-vetter': (_prompt, count) => (count === 1 ? first : second) }, { maxFix: 1 });
+
+      it.each(cases)('lists %s once, with %s in the %s round', async (lane, answer, order) => {
+        const inOrder = vet => (order === 'later' ? [vet, noAnswers[answer]] : [noAnswers[answer], vet]);
+        const lintable = await runLane(lanes[lane], ...inOrder(aVet()));
+        expect(lintable.result.fixAttempts).toBe(1);
+        expect(lintable.result.ruleCandidates).toMatchObject([{ category: 'untagged-failure' }]);
+        expect(lintable.result.proposedPlaces).toEqual([]);
+        const testable = await runLane(lanes[lane], ...inOrder(placed('unit test')));
+        expect(testable.result.ruleCandidates).toEqual([]);
+        expect(testable.result.proposedPlaces).toMatchObject([{ place: 'unit test', fallback: false }]);
+      });
+
+      it.each(Object.keys(lanes))('lists %s once when no round has an answer', async lane => {
+        const { result } = await runLane(lanes[lane], null, null);
+        expect(result.fixAttempts).toBe(1);
+        expect(result.proposedPlaces).toMatchObject([{ place: 'lesson', fallback: true }]);
+      });
+
+      const runItems = (rounds, vet, maxFix = 1) =>
+        run(
+          {
+            'code-reviewer': aReview(),
+            'qa-engineer': (_prompt, count) => aQa(rounds[count - 1]),
+            'finding-vetter': vet,
+          },
+          { maxFix },
+        );
+
+      it('matches the finding with the same text first when an item has two', async () => {
+        const { result } = await runItems([[crash, flicker], [flicker]], (_prompt, count) =>
+          count <= 2 ? null : aVet(),
+        );
+        expect(result.ruleCandidates.map(c => c.text)).toEqual([flicker]);
+        expect(result.proposedPlaces.map(p => p.text)).toEqual([crash]);
+      });
+
+      it.each([
+        ['without an answer', null],
+        ['with an answer', placed('unit test')],
+      ])('still lists a new finding on the item next to one that came back %s', async (_case, crashVet) => {
+        const { result } = await runItems([[crash], [flicker, crash]], prompt =>
+          prompt.includes(flicker) ? null : crashVet,
+        );
+        expect(result.proposedPlaces.map(p => p.text)).toEqual([crash, flicker]);
+      });
+
+      it('still lists another cause after a round without an answer', async () => {
+        const other = '[visual] the title is cut off';
+        const cause = aVet({ category: 'unstable-row-handler', file: 'b.tsx' });
+        const vets = [aVet(), null, placed('decision record'), cause];
+        const { result } = await runItems([[crash], [crash, other], [flicker]], (_prompt, count) => vets[count - 1], 2);
+        expect(result.fixAttempts).toBe(2);
+        expect(result.ruleCandidates.map(c => c.text)).toEqual([crash, flicker]);
+        expect(result.proposedPlaces.map(p => p.text)).toEqual([other]);
+      });
+    });
   });
 
   it('keeps the stronger place of an exact repeat in one round', async () => {
