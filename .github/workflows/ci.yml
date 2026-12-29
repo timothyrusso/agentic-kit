@@ -42,6 +42,8 @@ jobs:
           fail-on-scopes: runtime, development, unknown
           license-check: false
           show-openssf-scorecard: false
+          base-ref: 0657b870761a8dabe2ac1bef4f27994b2e7facbd
+          head-ref: 5bc0ddf090d24bc148ba7ae0446923b1f5b08220
 
   # NOTE: installs template/ against the packed kit packages and runs its gates (npm run check,
   # the architecture rules and their fixtures, expo export for iOS). See scripts/verify-template.js.
