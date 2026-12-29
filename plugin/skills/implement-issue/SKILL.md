@@ -101,7 +101,7 @@ entry into a record; the workflow never writes one on its own.
   (history-aware, convergence-checked) → ONE consolidated run comment (posted even on an aborted
   run) → visual summary, and returns `{ prUrl, explored, reviewVerdict, qaVerdict, qaItems,
   qaWebVerdict, qaWebItems, fixAttempts, stuck, result, passed, unchecked, outstanding, suspects,
-  refuted, proposedDecisions }`.
+  refuted, proposedDecisions, ruleCandidates }`.
 - While it runs, do not poll or narrate; report when it completes.
 
 ## Stage 4: Report
@@ -126,6 +126,16 @@ entry into a record; the workflow never writes one on its own.
     only when the human asks for it: neither you nor the pipeline writes one unasked.
   - BLOCKED or NEEDS-REVIEW items that another lane passed: notes only. The ones nobody passed, and
     a QA lane that is `NOT_PERFORMED`, are already in `unchecked`.
+- End the report with the rule candidates, when `ruleCandidates` has entries: confirmed findings a
+  linter could have caught, fixed ones included. They never change `result`.
+  - Name each one: `category`, `file:line` (a `null` location was not given) and `text`.
+  - Offer to file a kit issue for one through `/write-issue`, and mention the rule of thumb: a
+    category seen in two runs becomes a rule. Create nothing without the user's go-ahead.
+  - The issue belongs in the **kit's repository** (`timothyrusso/agentic-kit`), never the app's: the
+    rule ships with the kit. `/write-issue` files in the repository it runs in, so on a go-ahead run
+    it only from a checkout of the kit. From an app, give the user a brief to paste after
+    `/write-issue` there, with the mistake in neutral terms: no app name and no app code.
+  - Do not wait for the answer: go on to Stage 5, and do not repeat the offer after triage.
 - Do not merge the PR.
 
 ## Stage 5: Triage the bot reviews
@@ -145,7 +155,8 @@ threads.
   `stuck: true`: bot triage is orthogonal.
 - **Workflow raised an error but a PR exists**: no `prUrl` came back, so recover it with
   `gh pr list --head feature/<issue> --json url --jq '.[0].url'` and triage it; if no PR can be
-  found, report the failure and stop.
+  found, report the failure and stop. No `ruleCandidates` came back either: before triage, take
+  them from the "Rule candidates" section of the run comment, when it has one.
 - `--skip-triage` skips this stage; say so in one line.
 - **One final message closes the run.** When triage ran, `triage-pr`'s closing message IS that
   message; add nothing after it. Emit it yourself only when triage never ran (a skip,

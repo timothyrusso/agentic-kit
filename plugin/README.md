@@ -49,7 +49,8 @@ plugin or the app. Skills are invoked as
    Then it runs `/triage-pr` on the bot reviews. When the app has `docs/adr/`, the
    builder writes one record per `### Decisions` entry and only proposes the decisions it made on
    its own: they come back as `proposedDecisions`, under "Needs attention" in the run comment, for
-   a human yes or no. The explorer and the code reviewer read the log.
+   a human yes or no. The explorer and the code reviewer read the log. Confirmed findings a linter
+   could have caught come back as `ruleCandidates`, under "Rule candidates" in the run comment.
 3. Headless: call the workflow directly with `{ issue, kitConfig, ... }`; see its `meta.whenToUse`.
 
 ## `kit.config.json` fields the plugin reads

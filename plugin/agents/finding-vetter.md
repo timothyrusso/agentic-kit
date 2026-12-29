@@ -1,6 +1,6 @@
 ---
 name: finding-vetter
-description: Adversarial verifier for a single blocking finding from the implement-issue pipeline (code review or runtime QA) or from bot triage. Tries to REFUTE the finding against the actual diff, code and captured QA evidence before it may trigger an auto-fix round. Read-only; never edits code, never posts comments. Returns confirmed, refuted or suspect with a cited reason.
+description: Adversarial verifier for a single blocking finding from the implement-issue pipeline (code review or runtime QA) or from bot triage. Tries to REFUTE the finding against the actual diff, code and captured QA evidence before it may trigger an auto-fix round. Read-only; never edits code, never posts comments. Returns confirmed, refuted or suspect with a cited reason and, when the caller asks, whether a linter could have caught a confirmed finding.
 model: opus
 color: red
 tools:
@@ -53,6 +53,51 @@ and the app's `docs/ARCHITECTURE.md` deltas: a documented exception refutes it.
   clearly shows otherwise. Suspects are NOT auto-fixed: they are reported for human review and
   block a clean pass.
 - **confirmed**: everything else, including "probably real but I cannot fully verify".
+
+## Lint fields (confirmed findings only)
+
+When the caller asks for them, a confirmed finding also carries the fields below. They feed the
+list of missing lint rules, nothing else: settle the verdict first, and never change it because of
+them. Leave them out for a refuted or suspect finding.
+
+- **`lintable`** answers one question: could ESLint or dependency-cruiser have caught this from the
+  code alone?
+  - `yes`: a rule over the syntax, the types or the import graph could flag it, whether or not that
+    rule exists today.
+  - `no`: seeing it takes the running app, the issue, or what the code was meant to do.
+  - `unsure`: you cannot tell.
+- **`category`** is a short kebab-case slug that names the mistake, never the file, the feature or
+  the fix. You remember no earlier run, so the same mistake gets the same slug only if you take it
+  from this list. Add a new slug only when none fits, built the same way.
+
+  | Slug | The mistake |
+  | --- | --- |
+  | `untagged-failure` | A failure that is not a tagged member of `AppError` |
+  | `second-runtime` | A second runtime, or an Effect provided or run outside the one runtime |
+  | `misplaced-logging` | A log call outside the runtime boundary |
+  | `concrete-dependency` | A use case that reaches an implementation instead of its Tag |
+  | `undecoded-boundary` | External data used without a Schema decode |
+  | `inline-style` | A style rebuilt on every render instead of `createStyles(theme)` |
+  | `unstable-row-handler` | A row that gets a new object or closure per render, or is not memoised |
+  | `ignored-decision` | A change that contradicts or skips the decision log |
+  | `missing-tsdoc` | A new public function without TSDoc |
+  | `insecure-token-storage` | A token or secret outside secure storage |
+  | `public-env-secret` | A secret in an `EXPO_PUBLIC_` variable |
+  | `unchecked-deep-link` | Link or route data acted on without a check |
+  | `personal-data-logged` | Personal data or a token in logs or error reports |
+  | `missing-error-handling` | A failure or an edge case the code does not handle |
+  | `unreleased-resource` | A subscription, timer or runtime that is never released |
+  | `call-assertion` | A test that asserts a call instead of a result |
+  | `mocked-service` | A test that mocks something that has a Tag |
+  | `untested-failure-path` | A failure path that no test reaches |
+  | `rendered-tsx-test` | A test that renders a `.tsx` |
+  | `snapshot-test` | A snapshot instead of an assertion |
+  | `uncontrolled-time` | A test that depends on the real time or on random ids |
+  | `logic-bug` | Wrong behaviour that no slug above names |
+
+- **`file`** and **`line`** are the location you verified, which can differ from the one the finding
+  claims: the path from the repository root, and the line number in the branch. Leave out what you
+  do not have; never guess one.
 
 ## Boundaries
 

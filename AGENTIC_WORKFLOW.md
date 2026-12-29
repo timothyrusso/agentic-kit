@@ -217,7 +217,7 @@ In an app with no `docs/adr/` every step below is skipped and a run behaves as b
 | `code-reviewer` | `agents/code-reviewer.md` | Read-only. Reviews the diff against the rules the linters do not enforce |
 | `qa-engineer` | `agents/qa-engineer.md` | Mobile QA with agent-device: baseline plus one item per acceptance criterion |
 | `qa-web-engineer` | `agents/qa-web-engineer.md` | Web QA with agent-browser; same contract, never a simulator |
-| `finding-vetter` | `agents/finding-vetter.md` | Read-only skeptic: tries to refute one blocking finding before it can trigger a fix |
+| `finding-vetter` | `agents/finding-vetter.md` | Read-only skeptic: tries to refute one blocking finding before it can trigger a fix, and says whether a linter could have caught a confirmed one |
 | `qa-baseline` | `skills/qa-baseline/` | The standing regression checks, filled from `qa.baseline` |
 | `implement-issue` | `skills/implement-issue/` | The front door: judge, grill if needed, delegate, report, then triage |
 | `triage-pr` | `skills/triage-pr/` | The bot-review loop; bots listed in `triage-bots.json` (an app may override with `.claude/triage-bots.json`) |
@@ -276,7 +276,7 @@ or a web page never counts as your choice.
 | 1 Judge | only on doubts | Two lenses: is it clear enough to build, and is it a good idea. Doubts with teeth start `grilling`; the answers are folded back into the issue body with your approval, a settled design decision as a `### Decisions` entry ([decision log](#how-the-pipeline-uses-it)) |
 | 2 Announce | no | States its reading and proceeds without waiting: interrupt if it is wrong |
 | 3 Delegate | no | Runs the workflow with `{ issue, kitConfig, ...overrides }` |
-| 4 Report | no | PR link, the result (`PASSED`, `INCOMPLETE` or `NOT PASSED`), verdicts, fix rounds, anything outstanding or not checked, the builder's proposed decisions. Never merges |
+| 4 Report | no | PR link, the result (`PASSED`, `INCOMPLETE` or `NOT PASSED`), verdicts, fix rounds, anything outstanding or not checked, the builder's proposed decisions, the [rule candidates](#rule-candidates) with an offer to file a kit issue for one. Never merges |
 | 5 Triage | only on judgment calls | Runs `/triage-pr` on the PR, announced, not asked |
 
 Flags are overrides; the defaults live in the workflow. `--skip-triage` is the one skill-local
@@ -298,7 +298,8 @@ install and build.
   `github.statusOptions.done` is optional. Without the `project` scope on the gh token the board
   move is skipped with the remediation `gh auth refresh -s project`, and the run carries on.
 - **One pipeline comment**, posted at the end even when a stage aborts: a status header (the
-  [result](#the-result), or `ABORTED`) plus collapsible build, review, QA and vetting reports.
+  [result](#the-result), or `ABORTED`) plus collapsible build, review, QA and vetting reports, and
+  the [rule candidates](#rule-candidates) when there are any.
   Agents never post their own comments.
 - **At most one visual summary comment**, only when the explorer proposed visual subjects: up to
   four after-only screenshots from device QA, downscaled and converted to WebP, pushed to the
@@ -321,7 +322,8 @@ gate-free: clarification happens before it, approval at PR review.
 - **Adversarial vetting.** Every blocking finding gets a `finding-vetter` that tries to refute it
   against the diff, the code and the QA evidence. Refuted findings are dropped and reported;
   device claims that cannot be verified without driving the app again become `suspects`, never
-  auto-fixed, and block a clean pass.
+  auto-fixed, and block a clean pass. For a confirmed finding the vetter also names the mistake and
+  says whether a linter could have caught it ([rule candidates](#rule-candidates)).
 - **Convergent fix loop.** Up to `maxFix` rounds, each fingerprinted; a round that reproduces an
   earlier findings set stops the loop with `stuck: true`. Later rounds are told what already
   failed and which findings `[PERSISTS]`.
@@ -347,8 +349,8 @@ gate-free: clarification happens before it, approval at PR review.
 | `maxFix` | `2` | Fix round cap |
 
 It returns `{ prUrl, explored, reviewVerdict, qaVerdict, qaItems, qaWebVerdict, qaWebItems,
-fixAttempts, stuck, result, passed, unchecked, outstanding, suspects, refuted, proposedDecisions }`. A
-lane that did not run reads `'skipped'`.
+fixAttempts, stuck, result, passed, unchecked, outstanding, suspects, refuted, proposedDecisions,
+ruleCandidates }`. A lane that did not run reads `'skipped'`.
 
 ### The result
 
@@ -383,6 +385,30 @@ CI gates every PR regardless: the app's `pr-checks.yml` from `config-presets` ru
 architecture check with one marker comment, the other gates of `npm run check` (`npm run check:ci`),
 jest with the coverage floors and an `expo export` bundle. A job of its own fails a PR that adds a
 package with a high or critical vulnerability; the `config-presets` README says what to do then.
+
+### Rule candidates
+
+A mistake that keeps coming back means a lint rule is missing. So the vetter labels each confirmed
+finding with a `category` (a kebab-case slug that names the mistake, such as `untagged-failure`) and
+`lintable`: could ESLint or dependency-cruiser have caught it from the code alone (`yes`, `no` or
+`unsure`). The findings with `yes` are the rule candidates.
+
+**A category seen in two runs becomes a rule.** The PR comments are the record: search them for the
+slug. Each rule is its own issue in the kit's repository. `/implement-issue` offers to file one
+through `/write-issue`, and never does it without your go-ahead.
+
+- **In the run comment** they are the "Rule candidates" section: category, `file:line` and one line
+  of text each. A run with none has no such section.
+- **In the workflow result** they are `ruleCandidates`, an array of `{ category, file, line, text }`,
+  empty when there are none. `file` and `line` are `null` when the vetter gave no location. An
+  aborted run throws, so its candidates are only in the comment.
+- **Every vetting round counts**, so a finding that was fixed is still listed. Findings of the same
+  round are all listed. One that comes back in a later round is not listed again: a review finding is
+  recognised by its text without the line numbers, a QA finding by its acceptance criterion or
+  baseline check, its category and its file. A review finding in other words is listed again.
+- **Defaults.** A vetter answer without the fields counts as `uncategorised` and `unsure`, so it is
+  no candidate. Refuted and suspect findings never are.
+- **No effect on the run.** Candidates never change the result or which findings are blocking.
 
 ## `/triage-pr`
 
