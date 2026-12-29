@@ -24,6 +24,7 @@ reference the app's docs add deltas to, not something this audit edits.
 - `kit.config.json`
 - `CLAUDE.md` and `docs/*.md` (in particular `docs/ARCHITECTURE.md`, the app's deltas from the kit)
 - `docs/adr/`: the decision log, its index `README.md` and every record
+- `docs/lessons/`: the lessons log, its index `README.md` and every lesson
 - `.claude/settings.json`, `.claude/agent-memory/*.md`, `.claude/triage-bots.json`, and any
   app-local `.claude/agents`, `.claude/skills` or `.claude/workflows` that override the plugin's
 - `.github/ISSUE_TEMPLATE/feature.yml`, `.github/workflows/*.yml`
@@ -60,6 +61,8 @@ reference the app's docs add deltas to, not something this audit edits.
 - An `Accepted` record whose `## Decision` names a file, symbol or script that no longer exists
   is **suspect**: the decision may need a new record that supersedes it. A `Superseded` record is
   history: never flag what it names.
+- A lesson that names a file, symbol or script that no longer exists is **suspect**: it needs an
+  update, or it can be deleted. (The format of the log itself is `npm run check:lessons`'s job.)
 
 ## Critical exclusion
 

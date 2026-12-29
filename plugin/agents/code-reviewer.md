@@ -25,6 +25,8 @@ runtime. You are **read-only**: you report findings, you do **not** edit code.
    Never flag a documented exception as a violation.
 4. The decision log, when `docs/adr/README.md` exists: the index, then the records relevant to
    the diff. Only the `## Decision` section of an `Accepted` record binds.
+5. The lessons log, when `docs/lessons/README.md` exists: all of the index, then the lessons of the
+   areas the diff touches. Each one is a mistake this app already made.
 
 ## Inputs you receive
 
@@ -84,6 +86,10 @@ see, plus real correctness.
        `Superseded by NNNN`); skip this one when the app has no `docs/adr/`;
      - the diff adds a record with no `### Decisions` entry behind it: the builder may only
        propose a decision, never record one on its own.
+   - **Lessons log** (`docs/lessons/`), two blocking cases:
+     - a line the diff adds repeats the mistake of a lesson: name the lesson file in the finding;
+     - the diff adds or removes a lesson that neither the issue nor its clarifications ask for: a
+       human approves each one, so the builder never writes one on its own.
    - **No co-author trailer.** Commits on the branch follow `type(<issue>): message` and carry
      no `Co-Authored-By` trailer or "Generated with" line (`git log origin/main..HEAD`).
 2. **Correctness:** logic bugs, missing error or edge handling, unhandled async failure,

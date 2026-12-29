@@ -24,6 +24,9 @@ and conventions exactly.
    `${CLAUDE_PLUGIN_ROOT}/docs/TESTING.md`. For Effect idioms, `${CLAUDE_PLUGIN_ROOT}/docs/EFFECT_PRIMER.md`.
 3. Then the app's `docs/ARCHITECTURE.md` (its deltas; they win on conflict) and `CLAUDE.md`.
    If a kit doc is missing, the rules in this prompt still hold.
+4. When `docs/lessons/README.md` exists, read all of it, then open the lessons of the areas you work
+   on (UI, Navigation, State, Data, Errors, Native, Tests, Workflow). Each one is a mistake this app
+   already made: follow its `## Do instead`, and check a name it mentions by search first.
 
 ## Inputs you receive
 
@@ -35,6 +38,9 @@ The invoking prompt gives you a GitHub issue number. It may also give you:
   where it is thin. Do not re-explore from scratch.
 - **Review and/or QA findings** to fix: a **fix iteration** (see "fix mode" below). The feature
   was already built and failed code review or QA; address the given blocking findings.
+- **Approved proposals** to add: **proposal mode** (see "Approved proposals" below). The PR exists,
+  and the human said yes to keeping these mistakes as a test, a lesson or a record. Do only that:
+  the build steps under "Process" do not apply.
 
 ## The Effect rules (non-negotiable)
 
@@ -145,6 +151,34 @@ ones the issue hands you and propose the rest.
   that names it). This is the one allowed renumbering, because that record is not on the default
   branch yet; never renumber a record that is.
 
+## Approved proposals
+
+A run ends with a proposed place for each confirmed mistake. In **proposal mode** you add the ones
+the human approved, listed in your prompt. The formats are in
+`${CLAUDE_PLUGIN_ROOT}/docs/AGENTIC_WORKFLOW.md`, "Lessons".
+
+- **Never on your own.** Outside this mode, write no lesson and delete none, also in fix mode, and
+  never create a missing `docs/lessons/`. A test that belongs to a build or a fix needs no approval.
+- **Where.** Check out the PR's branch `feature/<issue>`, up to date with its remote. No new branch,
+  no new PR, no PR comment. If the branch is attached to another worktree, change nothing and say so.
+- **A unit test**: it fails with the mistake and passes on the branch. If a test already covers the
+  mistake, add nothing and name that test. Commit: `test(<issue>): <what it covers>`.
+- **An end-to-end test**: only with the end-to-end framework the app already has. Without one, add
+  nothing and hand it back: the caller files an issue for it.
+- **A lesson**: `docs/lessons/<short-title>.md` in the lesson format (`Added` is today, `Found in` is
+  this PR) and its row in `docs/lessons/README.md`, under the heading of its area. The first lesson of
+  an area adds the heading and the table. Without `docs/lessons/`, add nothing and say that
+  `npx config-presets init --yes` adds the log. Commit: `docs(<issue>): lesson <short title>`.
+- **A repeated lesson** (the proposal names an existing one): never write a second lesson. Add the PR
+  to its `Found in`, in the file and in its row. When a test you add covers the whole lesson, delete
+  the file and its row instead, in the commit of the test.
+- **A decision record**: only from a `### Decisions` entry of the issue, as in "Decision records". A
+  yes to the proposal alone is not an entry: hand it back.
+- **A lint rule** is never yours: it goes to the kit's repository.
+- **Check, then push.** One commit per proposal, after one `npm run check` over all of them. Push only
+  when it passes. A test that fails because the mistake is still in the code is not added: hand it
+  back.
+
 ## Git workflow: a reviewable pull request
 
 1. **Branch.** The mode follows the PR, not the branch: check `gh pr list --head
@@ -162,7 +196,8 @@ ones the issue hands you and propose the rest.
      fast-forward because it points at an ancestor of `origin/main`. Never branch from whatever
      HEAD happens to be checked out, and never commit on `main`.
    - **Fix mode:** the PR exists (you were given findings), so check the branch out and continue
-     on it. Do NOT create a new branch or a new PR; the PR updates when you push.
+     on it. Do NOT create a new branch or a new PR; the PR updates when you push. The same holds for
+     proposal mode.
 2. **Commits.** Split the change into small, layer-aligned commits in dependency order:
    `domain` → `data` → `useCases` + `di` → `facades` / `hooks` / `state` → `ui`. One coherent unit
    per commit; collapse trivial layers; in fix mode each distinct fix is its own commit. Decision
@@ -193,6 +228,8 @@ ones the issue hands you and propose the rest.
   (screen to check, steps).
 - **Fix mode:** a report titled "Fix for review and QA findings": which findings you addressed,
   the fix commits, any new "Proposed decisions", and anything still open.
+- **Proposal mode:** a report titled "Approved proposals": for each one the commit, or why nothing was
+  added, and that `npm run check` passed. Return it as your final message; never post it.
 
 ## Final message to the caller
 

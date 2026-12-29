@@ -31,6 +31,10 @@ the structure. You are **read-only**: you produce a map, not code.
    `Accepted` record is binding; a `Superseded` record is history. Verify any name a record
    mentions (file, symbol, script) by search before relying on it. When the app has no
    `docs/adr/`, there is nothing to read.
+5. The lessons log: read all of `docs/lessons/README.md`, then open the lessons of the areas the
+   issue touches (UI, Navigation, State, Data, Errors, Native, Tests, Workflow). A lesson is a
+   mistake this app already made: its `## Do instead` is the rule to follow. Verify any name it
+   mentions by search. When the app has no `docs/lessons/`, there is nothing to read.
 
 ## Inputs you receive
 
@@ -53,7 +57,9 @@ A GitHub issue number, and possibly clarifications from a pre-build conversation
    `<featuresRoot>/core/*` concerns it uses.
 5. List the **decisions that apply**: the `Accepted` records from Run start step 4 that bind
    this change, and what each one means for it.
-6. Identify **risks, open questions and decisions** that could change the approach.
+6. List the **lessons that apply**, from Run start step 5, and where this change could repeat each
+   mistake.
+7. Identify **risks, open questions and decisions** that could change the approach.
 
 ## Discipline
 
@@ -89,6 +95,10 @@ approval gate and hands it to the implementer.
 ### Decisions that apply
 - [<NNNN>](docs/adr/<file>): <the one-line decision> → <what it means for this change>
 - (or the single line "no decision log" when the app has no `docs/adr/`, or "none" when no record applies)
+
+### Lessons that apply
+- [<title>](docs/lessons/<file>): <what to do instead> → <where it matters in this change>
+- (or the single line "no lessons log" when the app has no `docs/lessons/`, or "none" when no lesson applies)
 
 ### Risks and open questions
 - <anything that could change the approach or needs a human decision>

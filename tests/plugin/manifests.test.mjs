@@ -107,6 +107,23 @@ describe('plugin manifests', () => {
     expect(read('plugin/skills/docs-audit/SKILL.md')).toContain('docs/adr/');
   });
 
+  it('wires the lessons log into the agents that read, write or match it', () => {
+    for (const agent of ['explorer', 'feature-builder', 'code-reviewer', 'finding-vetter']) {
+      expect(read(`plugin/agents/${agent}.md`)).toContain('docs/lessons/README.md');
+    }
+    expect(read('plugin/skills/implement-issue/SKILL.md')).toContain('proposedPlaces');
+    expect(read('plugin/skills/docs-audit/SKILL.md')).toContain('docs/lessons/');
+  });
+
+  it('gives the vetter the same closed list of places, in the same order, as the workflow', () => {
+    const [, literal] = pipelineSource().match(/const PLACES = \[(.*)\];/);
+    const places = [...literal.matchAll(/'([^']+)'/g)].map(match => match[1]);
+    const rows = [...read('plugin/agents/finding-vetter.md').matchAll(/^ *\| `([^`]+)` \| .*\?/gm)].map(
+      match => match[1],
+    );
+    expect(rows).toEqual(places);
+  });
+
   it('has the Feature template headings the agents parse', () => {
     const template = parse(read('plugin/templates/ISSUE_TEMPLATE/feature.yml'));
     const labels = template.body.filter(field => field.type !== 'markdown').map(field => field.attributes.label);
