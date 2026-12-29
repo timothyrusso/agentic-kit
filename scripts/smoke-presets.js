@@ -9,8 +9,9 @@
  * 3. Runs `config-presets init --yes`, which installs the tools, jest-expo and the git hooks.
  * 4. Runs every `run:` step of the `check` job of the app's own `.github/workflows/pr-checks.yml`
  *    (the file `init` copied), as a push event would: `npm ci`, the architecture check,
- *    `npm run check` and `npx expo export --platform ios`. `uses:` steps (checkout, setup-node,
- *    the PR comment) and PR-only steps are skipped and listed.
+ *    `npm run check:ci`, `npm run test:coverage` and `npx expo export --platform ios`. `uses:` steps
+ *    (checkout, setup-node, the report upload), PR-only steps and the steps for a failed one are
+ *    skipped and listed.
  * 5. Adds a translated catalog, a feature with a tier and a test importing effect-core: `npm run check`
  *    must still pass (so the kit ES modules run under Jest), and must fail on a key removed from
  *    `it.ts` and on a Tier 0 feature importing a Tier 1 one.
@@ -63,7 +64,10 @@ function fail(message) {
   process.exit(1);
 }
 
-/** Evaluates the small subset of GitHub `if:` expressions the template uses, for a non-PR event. */
+/**
+ * Evaluates the small subset of GitHub `if:` expressions the template uses, for a non-PR event. No
+ * step has failed when it is asked: the smoke stops at the first one that does.
+ */
 function stepRuns(condition) {
   if (condition === undefined) return true;
   const terms = String(condition)
@@ -71,6 +75,7 @@ function stepRuns(condition) {
     .map(term => term.trim());
   const values = terms.map(term => {
     if (term === 'always()') return true;
+    if (/^steps\.[\w-]+\.outcome == 'failure'$/.test(term)) return false;
     const match = /^github\.event_name\s*(==|!=)\s*'([^']+)'$/.exec(term);
     if (match) return match[1] === '==' ? EVENT === match[2] : EVENT !== match[2];
     return undefined;
@@ -113,7 +118,7 @@ for (const step of workflow.jobs.check.steps) {
     RUNNER_TEMP: runnerTemp,
   });
 }
-console.log(`\nSkipped pr-checks.yml steps (uses: or PR only): ${skipped.join(' | ')}`);
+console.log(`\nSkipped pr-checks.yml steps (uses:, PR only or for a failed step): ${skipped.join(' | ')}`);
 
 /** Writes files into the app, relative to its root. */
 function write(files) {

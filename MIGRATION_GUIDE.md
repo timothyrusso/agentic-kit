@@ -87,11 +87,36 @@ it in one change, after bumping the `@timothyrusso/*` packages:
    adds the `check:adr` script (`config-presets check-adr`). Files the app already has are kept, so
    the Feature issue form does not gain its `Decisions` field: copy that field by hand from
    `node_modules/@timothyrusso/config-presets/github/ISSUE_TEMPLATE/feature.yml`.
-2. Put `npm run check:adr` in the `check` script, before `npm run test`. `init` keeps an existing
-   `check` script, so this is an edit by hand.
+2. Make sure `check:ci` runs `npm run check:adr`, and that `check` runs `check:ci`. `init` adds
+   `check:ci` with it, but keeps an existing `check` script, so rewrite that one by hand (see
+   [below](#re-syncing-the-ci-and-lefthook-presets)).
 3. `npm run check`.
 
 Decisions taken before the log existed are not backfilled.
+
+### Re-syncing the CI and lefthook presets
+
+`pr-checks.yml` and `lefthook.yml` are copies, and `init` keeps the ones an app already has, so an app
+takes a newer version by hand, in one change, after bumping the `@timothyrusso/*` packages.
+
+**`pr-checks.yml` runs `npm run check:ci`, and fails in an app without that script.** Before copying it:
+
+1. Re-run `npx config-presets init --yes`. It adds the missing scripts, `check:ci` among them, and
+   lists the ones it kept.
+2. Rewrite `check` by hand, since `init` keeps an existing one:
+   `npm run check:ci && npm run check:arch && npm run test`.
+3. Move every gate the app had added to `check` into `check:ci`. CI no longer runs `check`, so a gate
+   left there stops running on pull requests without a word. Leave out `check:arch` and `test`: the
+   workflow runs them in steps of their own, jest as `test:coverage`, so the coverage floors
+   apply to every pull request.
+4. Copy `github/pr-checks.yml` to `.github/workflows/` and `lefthook.yml` to the root, both from
+   `node_modules/@timothyrusso/config-presets/`, then put back the app's own edits (native schemes,
+   extra jobs). A job that installs packages keeps `contents: read` and
+   `persist-credentials: false`; anything that needs a write permission is a job of its own that
+   installs nothing.
+5. `npm run check`, then `npm run test:coverage`.
+
+`init --force` is not a shortcut: it overwrites every file and script it knows, local edits included.
 
 ## 3. Make the tooling green before moving code
 

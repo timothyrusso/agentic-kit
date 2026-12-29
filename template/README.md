@@ -30,6 +30,7 @@ Fill in `github` and `qa.baseline` in `kit.config.json` before running the plugi
 | Script | What it runs |
 | --- | --- |
 | `npm run check` | Biome, ESLint, tsc, the text check, the architecture rules, the catalog checks, the decision log and jest |
+| `npm run check:ci` | `npm run check` without the architecture rules and jest, which CI runs in steps of their own |
 | `npm run arch` | The architecture rules alone: dependency-cruiser and the kit's ESLint rules |
 | `npm run arch:fixtures` | `npm run arch` on the fixtures, which must fail with exactly the kit's rules |
 | `npx expo export --platform ios` | The iOS bundle, as CI builds it |

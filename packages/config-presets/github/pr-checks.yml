@@ -10,15 +10,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # NOTE: `npm ci` runs the install scripts of every dependency, so no job that installs has a write
+  # permission or leaves the token in .git/config. The comment on the PR is a job of its own.
   check:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: write
+    outputs:
+      arch_reported: ${{ steps.arch-report.outcome == 'success' }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
@@ -30,32 +34,84 @@ jobs:
         if: github.event_name == 'pull_request'
         run: npx commitlint --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }} --verbose
 
-      # NOTE: the report goes to a file, not a step output, so the comment script reads it as data
-      # and a backtick or `${` in a violation cannot break or inject into the script.
+      # NOTE: a violation does not stop the steps below, so one run reports everything. The last step
+      # fails the job for it.
       - name: Architecture
         id: arch
+        continue-on-error: true
         run: |
           set +e
-          npm run --silent check:arch > "$RUNNER_TEMP/arch-report.txt" 2>&1
+          mkdir -p "$RUNNER_TEMP/arch-report"
+          npm run --silent check:arch > "$RUNNER_TEMP/arch-report/report.txt" 2>&1
           code=$?
-          cat "$RUNNER_TEMP/arch-report.txt"
+          cat "$RUNNER_TEMP/arch-report/report.txt"
+          echo "$code" > "$RUNNER_TEMP/arch-report/exit-code.txt"
           echo "exit_code=$code" >> "$GITHUB_OUTPUT"
           exit $code
 
-      # NOTE: one marker comment per PR, updated in place and deleted once the violations are fixed.
-      # Fork PRs get no write token, so they are skipped rather than failing.
+      - name: Architecture report
+        id: arch-report
+        if: always() && steps.arch.outputs.exit_code != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: arch-report
+          path: ${{ runner.temp }}/arch-report
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+      # NOTE: every gate of `npm run check` except the architecture check, which ran above, and jest,
+      # which runs once, with the coverage floors.
+      - run: npm run check:ci
+      - run: npm run test:coverage
+
+      - name: Bundle for iOS (JavaScript only, no native build)
+        run: npx expo export --platform ios --output-dir "$RUNNER_TEMP/expo-export"
+
+      - name: Architecture gate
+        if: always() && steps.arch.outcome == 'failure'
+        run: |
+          echo "The architecture check failed: see the Architecture step."
+          exit 1
+
+  # NOTE: one marker comment per PR, updated in place and deleted once the violations are fixed.
+  # It runs only when `check` uploaded a report in this attempt, so a failed install changes nothing.
+  # Fork PRs get no write token, so they are skipped rather than failing.
+  # NOTE: the only job with a write permission. It never checks out, installs or runs repository
+  # code, and it reads the report as data: code that ran in `check` may have written it.
+  arch-comment:
+    needs: check
+    if: >-
+      !cancelled() && github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.fork == false &&
+      needs.check.outputs.arch_reported == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: arch-report
+          path: ${{ runner.temp }}/arch-report
       - name: Architecture violations comment
-        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == false && steps.arch.outcome != 'skipped'
         uses: actions/github-script@v9
         env:
-          ARCH_EXIT_CODE: ${{ steps.arch.outputs.exit_code }}
-          ARCH_REPORT: ${{ runner.temp }}/arch-report.txt
+          ARCH_REPORT_DIR: ${{ runner.temp }}/arch-report
         with:
           script: |
             const fs = require('node:fs');
             const marker = '<!-- arch-violations -->';
-            const failed = process.env.ARCH_EXIT_CODE !== '0';
-            const report = fs.existsSync(process.env.ARCH_REPORT) ? fs.readFileSync(process.env.ARCH_REPORT, 'utf8') : '';
+            const read = name => {
+              const file = `${process.env.ARCH_REPORT_DIR}/${name}`;
+              return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+            };
+            const exitCode = read('exit-code.txt').trim();
+            if (!/^\d+$/.test(exitCode)) {
+              core.warning('The architecture report has no exit code: the comment is left as it is.');
+              return;
+            }
+            const failed = Number(exitCode) !== 0;
+            const report = read('report.txt').slice(-60000);
 
             const comments = await github.paginate(github.rest.issues.listComments, {
               owner: context.repo.owner,
@@ -84,7 +140,7 @@ jobs:
               'The following dependency-cruiser rules were violated. Fix them before merging.',
               '',
               fence,
-              report.slice(-60000),
+              report,
               fence,
             ].join('\n');
 
@@ -104,14 +160,13 @@ jobs:
               });
             }
 
-      - run: npm run check
-      - run: npm run test:coverage
-
-      - name: Bundle for iOS (JavaScript only, no native build)
-        run: npx expo export --platform ios --output-dir "$RUNNER_TEMP/expo-export"
-
+  # NOTE: paths-filter reads the pull request's files through the API. On a push it compares with git,
+  # which may fetch, so this checkout keeps its credentials: the job installs nothing.
   native-changes:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       native: ${{ steps.filter.outputs.native }}
     steps:
@@ -137,8 +192,12 @@ jobs:
     needs: native-changes
     if: needs.native-changes.outputs.native == 'true'
     runs-on: macos-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc

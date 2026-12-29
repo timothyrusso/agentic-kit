@@ -70,12 +70,18 @@ check:unused-keys  config-presets check-unused-keys
 check:hooks        config-presets check-hooks
 check:adr          config-presets check-adr
 test               jest --passWithNoTests
-check              all of the above
+test:coverage      jest --coverage --passWithNoTests
+check:ci           lint, typecheck and every check:* above except check:arch
+check              check:ci, check:arch and test
 ```
+
+`check` is the one to run locally. `check:ci` is for `pr-checks.yml`, which runs `check:arch` in a step
+of its own and jest as `test:coverage`, so each runs once. An app's own gate goes in `check:ci`:
+`check` and CI both pick it up.
 
 The catalog checks print `SKIP` until `kit.config.json` has an `i18n` section, `check:arch` passes
 with a note until `featuresRoot` or `appRoot` exists, and `check:adr` while there is no `docs/adr/`,
-so `check` never needs editing.
+so neither script needs editing as the app grows.
 
 ## Presets
 
@@ -85,8 +91,11 @@ so `check` never needs editing.
 | `@timothyrusso/config-presets/commitlint` | `type(issue): message`; types `feat fix chore docs refactor test ci perf build`; the scope must be the issue number |
 | `@timothyrusso/config-presets/tsconfig/expo.json` | `expo/tsconfig.base` plus `strict`, `noUncheckedIndexedAccess`, `noImplicitOverride`, `noFallthroughCasesInSwitch`, `noUnusedLocals`, `noUnusedParameters`, `verbatimModuleSyntax` and `@/*` |
 | `@timothyrusso/config-presets/jest` | `preset: 'jest-expo'`, `@/` mapped to the app root, tests in `__tests__/**/*.test.*` |
-| `lefthook.yml` | pre-commit: Biome check and format (restaged), ESLint and the dash check on staged files; commit-msg: commitlint, the issue-number check and the dash check |
-| `github/pr-checks.yml` | ubuntu: `npm ci`, commitlint over the PR's commits, the architecture check with one marker comment on the PR, `npm run check`, `npx expo export --platform ios`; macOS: a path-filtered simulator build template for native and watch targets |
+| `lefthook.yml` | pre-commit, one at a time on staged files: Biome check and format (restaged), then ESLint, then the dash check; commit-msg: commitlint, the issue-number check and the dash check |
+| `github/pr-checks.yml` | ubuntu: `npm ci`, commitlint over the PR's commits, the architecture check, `npm run check:ci`, `npm run test:coverage`, `npx expo export --platform ios`; a separate job, the only one with a write permission, keeps one marker comment with the violations on the PR; macOS: a path-filtered simulator build template for native and watch targets |
+
+An app that already has these files moves to a newer version by hand: see "Re-syncing the CI and
+lefthook presets" in the kit's `MIGRATION_GUIDE.md`.
 
 TypeScript: the tools support TypeScript 5.9 and 6.x. dependency-cruiser 18 does not support
 TypeScript 7, so `init` adds `typescript ~5.9.3` when the app has none and warns on 7.

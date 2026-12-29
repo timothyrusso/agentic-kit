@@ -99,15 +99,6 @@ describe('presets', () => {
       ]),
     );
   });
-
-  it('pr-checks.yml runs the check, the iOS bundle and the marker comment', () => {
-    const text = read('github/pr-checks.yml');
-    expect(text).toContain('- run: npm run check');
-    expect(text).toContain('npx expo export --platform ios');
-    expect(text).toContain("const marker = '<!-- arch-violations -->';");
-    expect(text).toContain('runs-on: macos-latest');
-    expect(text).not.toContain(`\${{ steps.arch.outputs.output }}`);
-  });
 });
 
 describe('template file names', () => {

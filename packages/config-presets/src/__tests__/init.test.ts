@@ -100,13 +100,13 @@ describe('init --yes --no-install on a fresh Expo app', () => {
     );
   });
 
-  it('writes an empty decision log that passes its own check, and adds check:adr to check', () => {
+  it('writes an empty decision log that passes its own check, and adds check:adr to check:ci', () => {
     const log = readFileSync(join(root, 'docs/adr/README.md'), 'utf8');
     expect(log).toContain('| # | Decision | Date | Status |\n| --- | --- | --- | --- |\n\n');
     expect(checkAdr({ rootDir: root })).toMatchObject({ ok: true, summary: 'PASS: 0 decision record(s) in docs/adr' });
     const { scripts } = readJson(root, 'package.json');
     expect(scripts['check:adr']).toBe('config-presets check-adr');
-    expect(scripts.check).toContain('npm run check:adr && npm run test');
+    expect(scripts['check:ci']).toContain('npm run check:adr');
   });
 
   it('points tsconfig.json at the preset, adds the @/ alias and the jest types', () => {
