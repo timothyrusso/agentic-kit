@@ -3,7 +3,7 @@ export const meta = {
   description:
     'The issue implementation pipeline (single encoding): explore, build, wire PR, review with runtime QA in parallel, finding vetting, bounded auto-fix, one consolidated run comment, visual summary. Every app-specific value comes from kit.config.json. Gate-free: any clarify or grill conversation happens in the /implement-issue skill BEFORE this launches; approval happens at PR review.',
   whenToUse:
-    'Launched by the /implement-issue skill after its interactive judgment, or invoked directly (headless or batch) on a crisp, pre-approved issue. Args: { issue, kitConfig?, explore?, review?, qa?, qaTargets?, worktree?, maxFix?, clarifications?, explorerReport? }. Returns `result` (PASSED, INCOMPLETE or NOT PASSED; `passed` is true only for PASSED), `unchecked` (what was not checked and why) and proposedDecisions (decisions the builder made on its own) for a human yes or no.',
+    'Launched by the /implement-issue skill after its interactive judgment, or invoked directly (headless or batch) on a crisp, pre-approved issue. Args: { issue, kitConfig?, explore?, review?, qa?, qaTargets?, worktree?, maxFix?, clarifications?, explorerReport? }. Returns `result` (PASSED, INCOMPLETE or NOT PASSED; `passed` is true only for PASSED), `unchecked` (what was not checked and why), proposedDecisions (decisions the builder made on its own) for a human yes or no, and ruleCandidates (confirmed findings a linter could have caught).',
   phases: [
     { title: 'Config', detail: 'read kit.config.json when the caller did not pass kitConfig' },
     { title: 'Explore', detail: 'explorer maps the issue onto the architecture (default on)' },
@@ -12,7 +12,7 @@ export const meta = {
     { title: 'Review', detail: 'code-reviewer checks the diff against the rules (parallel with QA)' },
     { title: 'QA', detail: 'qa-engineer drives the app on a device, only when the issue has a mobile surface' },
     { title: 'Web QA', detail: 'qa-web-engineer drives Chromium, only when the issue has a web surface' },
-    { title: 'Vet', detail: 'one skeptic per blocking finding tries to refute it before it can trigger a fix' },
+    { title: 'Vet', detail: 'one skeptic per blocking finding tries to refute it before it can trigger a fix, and says whether a linter could have caught it' },
     { title: 'Fix', detail: 'feature-builder addresses confirmed findings (history-aware, stops early if stuck)' },
     { title: 'Report', detail: 'post the ONE consolidated run comment (best-effort, even on abort)' },
     {
@@ -231,6 +231,10 @@ const VET_SCHEMA = {
   properties: {
     verdict: { enum: ['confirmed', 'refuted', 'suspect'] },
     reason: { type: 'string' },
+    category: { type: 'string' },
+    lintable: { enum: ['yes', 'no', 'unsure'] },
+    file: { type: 'string' },
+    line: { type: 'integer' },
   },
   required: ['verdict', 'reason'],
 };
@@ -273,10 +277,57 @@ function collectProposals(result) {
   }
 }
 
+/**
+ * RULE CANDIDATES: confirmed findings that a lint rule could have caught, from every vetting round,
+ * so one that a fix round cleared is still listed. They are only relayed, and never affect the
+ * result or which findings are blocking.
+ */
+const ruleCandidates = [];
+const ruleCandidateKeys = new Set();
+
+/**
+ * The vetter's lint fields with their defaults. A category is a slug whatever its spelling, so one
+ * mistake stays one category across runs. An unknown location is `null`, and a line means nothing
+ * without its file.
+ */
+function lintFields(v) {
+  const { category, lintable, file, line } = v || {};
+  const path = typeof file === 'string' ? oneLine(file.replace(/`/g, ''), 300) : '';
+  return {
+    category: kebab(String(category ?? '').replace(/([a-z0-9])([A-Z])/g, '$1-$2'), 60) || 'uncategorised',
+    lintable: lintable === 'yes' || lintable === 'no' ? lintable : 'unsure',
+    file: path || null,
+    line: path && Number.isInteger(line) && line > 0 ? line : null,
+  };
+}
+
+/**
+ * Lists a confirmed finding once, also when it comes back in a later round. A finding whose text is
+ * a whole report changes its text every round, so its label, category and file identify it.
+ */
+function collectRuleCandidate(f) {
+  if (f.lintable !== 'yes') return;
+  const key = f.label ? [f.source, f.label, f.category, f.file].join(':') : findingKey(f);
+  if (ruleCandidateKeys.has(key)) return;
+  ruleCandidateKeys.add(key);
+  ruleCandidates.push({ category: f.category, file: f.file, line: f.line, text: oneLine(f.label ?? f.text, 300) });
+}
+
+function ruleCandidateLine({ category, file, line, text }) {
+  const location = file ? `\`${file}${line ? `:${line}` : ''}\`` : '(location not given)';
+  return `- \`${category}\` ${location}: ${text}`;
+}
+
 /** REPORTING: the ONE consolidated PR comment. */
 function clip(text, max) {
   const s = typeof text === 'string' ? text : '';
   return s.length > max ? `${s.slice(0, max)}\n\n_(truncated)_` : s;
+}
+
+/** Like `clip`, for text that must stay on a single line. */
+function oneLine(text, max) {
+  const s = text.replace(/\s+/g, ' ').trim();
+  return s.length > max ? `${s.slice(0, max)} (truncated)` : s;
 }
 
 function section(title, body) {
@@ -331,6 +382,14 @@ function buildFinalComment() {
     build.summary || '',
     attention.length > 0 ? `\n**Needs attention:**\n${attention.join('\n')}` : '',
     '',
+    ...(ruleCandidates.length > 0
+      ? [
+          section(
+            'Rule candidates',
+            `Confirmed findings a linter could have caught, fixed ones included. A category seen in two runs becomes a rule.\n\n${ruleCandidates.map(ruleCandidateLine).join('\n')}`,
+          ),
+        ]
+      : []),
     section('Build report', buildBody),
     section('Code review', doReview ? clip(review && review.report, 15000) : `_skipped: ${REVIEW_OFF_REASON}_`),
     section('Device QA', ranMobileQa ? clip(qa && qa.report, 15000) : `_skipped: ${laneSkipReason('mobile')}_`),
@@ -539,14 +598,17 @@ function runOutcome({ openFindings, reviewOff, qaOff, lanes }) {
   return { result: somethingWrong ? 'NOT PASSED' : unchecked.length > 0 ? 'INCOMPLETE' : 'PASSED', unchecked };
 }
 
-function visualSlug(text) {
-  const slug = String(text)
+function kebab(text, max) {
+  return String(text)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
-    .slice(0, 40)
+    .slice(0, max)
     .replace(/-+$/, '');
-  return slug || 'shot';
+}
+
+function visualSlug(text) {
+  return kebab(text, 40) || 'shot';
 }
 
 /**
@@ -608,7 +670,12 @@ async function vetFindings(findings) {
   findings.forEach((f, i) => {
     const v = results[i];
     const verdict = v && v.verdict ? v.verdict : 'confirmed';
-    out[verdict].push({ ...f, vetReason: v && v.reason ? v.reason : 'vetter unavailable: kept (fail-safe)' });
+    const vettedFinding = { ...f, vetReason: v && v.reason ? v.reason : 'vetter unavailable: kept (fail-safe)' };
+    if (verdict === 'confirmed') {
+      Object.assign(vettedFinding, lintFields(v));
+      collectRuleCandidate(vettedFinding);
+    }
+    out[verdict].push(vettedFinding);
   });
   if (out.refuted.length > 0) log(`Vet: refuted ${out.refuted.length} finding(s), excluded from the fix`);
   if (out.suspect.length > 0) log(`Vet: ${out.suspect.length} suspect device claim(s) need human eyes, not auto-fixed`);
@@ -799,7 +866,7 @@ log(`Built issue #${issue}: ${build.prUrl}`);
 collectProposals(build);
 
 const vetPrompt = f =>
-  `Adversarially verify ONE ${SOURCE_LABEL[f.source] || 'code review'} finding for issue #${issue} of ${projectName} (branch feature/${issue}, PR ${build.prUrl}) per your process. The finding:\n\n"${f.text}"\n\nTry to refute it against the actual diff, code and captured QA evidence. Return confirmed, refuted or suspect with your reason.`;
+  `Adversarially verify ONE ${SOURCE_LABEL[f.source] || 'code review'} finding for issue #${issue} of ${projectName} (branch feature/${issue}, PR ${build.prUrl}) per your process. The finding:\n\n"${f.text}"\n\nTry to refute it against the actual diff, code and captured QA evidence. Return confirmed, refuted or suspect with your reason. When you confirm it, also return the lint fields of your instructions: \`category\`, \`lintable\`, and the \`file\` and \`line\` you verified (leave out a location you do not have). They never change the verdict.`;
 
 const boardStep = board
   ? `2. Move issue #${issue}'s own item on the ${projectName} board to In progress. Do NOT add the PR to the board: it is linked to the issue through its branch, so it must not appear as a second item. The board is GitHub project ${board.projectNumber} owned by the repository owner (\`owner=$(gh repo view --json owner --jq .owner.login)\`). Resolve the issue's item with \`issueUrl=$(gh issue view ${issue} --json url --jq .url)\` and \`itemId=$(gh project item-add ${board.projectNumber} --owner "$owner" --url "$issueUrl" --format json --jq .id)\` (on an issue already on the board this returns its existing item, it never adds a second one), then \`gh project item-edit --id "$itemId" --project-id ${board.projectId} --field-id ${board.statusFieldId} --single-select-option-id ${board.statusOptions.inProgress}\`. Never set Done: the board's built-in workflows do that when the issue closes. These need the \`project\` scope on the gh token: if either fails with a scope or authorization error, do NOT abort and do NOT undo step 1; note the remediation \`gh auth refresh -s project\` and carry on.`
@@ -1020,4 +1087,5 @@ return {
   suspects: vetted.suspect,
   refuted: vetted.refuted,
   proposedDecisions,
+  ruleCandidates,
 };

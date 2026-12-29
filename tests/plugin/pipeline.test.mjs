@@ -670,3 +670,186 @@ describe('implement-issue-pipeline: proposed decisions', () => {
     expect(plain.calls.find(call => call.key === 'code-reviewer').prompt).not.toContain('Clarifications');
   });
 });
+
+describe('implement-issue-pipeline: rule candidates', () => {
+  const aVet = overrides => ({
+    verdict: 'confirmed',
+    reason: 'real',
+    category: 'untagged-failure',
+    lintable: 'yes',
+    file: 'features/cart/useCases/pay.ts',
+    line: 12,
+    ...overrides,
+  });
+  const aReview = (...blockingFindings) => ({
+    verdict: blockingFindings.length > 0 ? 'CHANGES-REQUESTED' : 'PASS',
+    blockingFindings,
+    report: 'review report',
+  });
+  const finding = 'pay.ts:12: fails with a plain string';
+  const candidate = {
+    category: 'untagged-failure',
+    file: 'features/cart/useCases/pay.ts',
+    line: 12,
+    text: finding,
+  };
+  const run = (overrides, args) =>
+    runPipeline({ issue: 8, kitConfig, maxFix: 0, ...args }, { 'code-reviewer': aReview(finding), ...overrides });
+  const commentOf = calls => calls.find(call => call.key === 'report').prompt;
+
+  it('lists a confirmed lintable finding in the run comment and in the result', async () => {
+    const { result, calls } = await run({ 'finding-vetter': aVet() });
+    expect(result.ruleCandidates).toEqual([candidate]);
+    expect(commentOf(calls)).toContain('<summary>Rule candidates</summary>');
+    expect(commentOf(calls)).toContain(
+      '\n- `untagged-failure` `features/cart/useCases/pay.ts:12`: pay.ts:12: fails with a plain string\n',
+    );
+  });
+
+  it('omits the section and returns an empty array when nothing was found', async () => {
+    const { result, calls } = await run({ 'code-reviewer': aReview() });
+    expect(result.ruleCandidates).toEqual([]);
+    expect(commentOf(calls)).not.toContain('Rule candidates');
+  });
+
+  it.each([
+    ['lintable: no', aVet({ lintable: 'no' })],
+    ['lintable: unsure', aVet({ lintable: 'unsure' })],
+    ['a refuted finding', aVet({ verdict: 'refuted' })],
+    ['a suspect finding', aVet({ verdict: 'suspect' })],
+  ])('lists no candidate for %s', async (_case, vet) => {
+    const { result, calls } = await run({ 'finding-vetter': vet });
+    expect(result.ruleCandidates).toEqual([]);
+    expect(commentOf(calls)).not.toContain('Rule candidates');
+  });
+
+  it.each([
+    ['answers without the lint fields', { verdict: 'confirmed', reason: 'real' }],
+    ['returns nothing', () => null],
+  ])('keeps a finding as uncategorised and unsure when the vetter %s', async (_case, vet) => {
+    const { result } = await run({ 'finding-vetter': vet });
+    expect(result.outstanding).toMatchObject([
+      { text: finding, category: 'uncategorised', lintable: 'unsure', file: null, line: null },
+    ]);
+    expect(result.ruleCandidates).toEqual([]);
+  });
+
+  it('still lists a candidate that a fix round cleared', async () => {
+    const { result, calls } = await run(
+      {
+        'code-reviewer': (_prompt, count) => (count === 1 ? aReview(finding) : aReview()),
+        'finding-vetter': aVet(),
+      },
+      { maxFix: 2 },
+    );
+    expect(result).toMatchObject({ result: 'PASSED', fixAttempts: 1, outstanding: [], ruleCandidates: [candidate] });
+    expect(commentOf(calls)).toContain('<summary>Rule candidates</summary>');
+  });
+
+  it('lists a finding that comes back once, next to the new one of that round', async () => {
+    const other = 'cart.ts:3: logs in a use case';
+    const { result } = await run(
+      {
+        'code-reviewer': (_prompt, count) => (count === 1 ? aReview(finding) : aReview(finding, other)),
+        'finding-vetter': prompt =>
+          prompt.includes(other) ? aVet({ category: 'misplaced-logging', file: 'cart.ts', line: 3 }) : aVet(),
+      },
+      { maxFix: 1 },
+    );
+    expect(result.ruleCandidates).toEqual([
+      candidate,
+      { category: 'misplaced-logging', file: 'cart.ts', line: 3, text: other },
+    ]);
+  });
+
+  it('lists a changes request without a listed finding once, by its label', async () => {
+    const { result } = await run(
+      {
+        'code-reviewer': (_prompt, count) => ({
+          verdict: 'CHANGES-REQUESTED',
+          blockingFindings: [],
+          report: `report ${count}\n\nwith several lines`,
+        }),
+        'finding-vetter': aVet(),
+      },
+      { maxFix: 1 },
+    );
+    expect(result.ruleCandidates).toEqual([
+      { ...candidate, text: 'The reviewer requested changes without listing a finding: see the code review report' },
+    ]);
+  });
+
+  it('shows the candidates of an aborted run in its comment', async () => {
+    const comments = [];
+    await expect(
+      run(
+        {
+          'code-reviewer': (_prompt, count) => (count === 1 ? aReview(finding) : null),
+          'finding-vetter': aVet(),
+          report: prompt => {
+            comments.push(prompt);
+            return 'posted';
+          },
+        },
+        { maxFix: 1 },
+      ),
+    ).rejects.toThrow('code-reviewer returned no result');
+    expect(comments[0]).toContain('ABORTED at verify');
+    expect(comments[0]).toContain('- `untagged-failure` `features/cart/useCases/pay.ts:12`');
+  });
+
+  it.each([
+    ['Untagged Failure', 'untagged-failure'],
+    ['`untagged_failure`', 'untagged-failure'],
+    ['untaggedFailure', 'untagged-failure'],
+    ['missingTSDoc', 'missing-tsdoc'],
+    [' !! ', 'uncategorised'],
+  ])('normalises the category %j to %s', async (category, expected) => {
+    const { result } = await run({ 'finding-vetter': aVet({ category }) });
+    expect(result.ruleCandidates.map(c => c.category)).toEqual([expected]);
+  });
+
+  it.each([
+    ['no location', { file: undefined, line: undefined }, { file: null, line: null }, '(location not given)'],
+    ['a blank file', { file: ' ', line: 4 }, { file: null, line: null }, '(location not given)'],
+    ['a file only', { file: 'a.ts', line: undefined }, { file: 'a.ts', line: null }, '`a.ts`'],
+    ['an impossible line', { file: 'a.ts', line: 0 }, { file: 'a.ts', line: null }, '`a.ts`'],
+  ])('renders a candidate with %s', async (_case, location, expected, rendered) => {
+    const { result, calls } = await run({ 'finding-vetter': aVet(location) });
+    expect(result.ruleCandidates).toEqual([{ ...candidate, ...expected }]);
+    expect(commentOf(calls)).toContain(`- \`untagged-failure\` ${rendered}: ${finding}`);
+  });
+
+  it('keeps the text of a candidate on one line', async () => {
+    const { result } = await run({
+      'code-reviewer': aReview(`first line\n\n- second line ${'x'.repeat(400)}`),
+      'finding-vetter': aVet(),
+    });
+    const [{ text }] = result.ruleCandidates;
+    expect(text).toMatch(/^first line - second line x+ \(truncated\)$/);
+  });
+
+  it('leaves the result alone', async () => {
+    const outcomeOf = ({ result, passed, unchecked, fixAttempts, stuck }) => ({
+      result,
+      passed,
+      unchecked,
+      fixAttempts,
+      stuck,
+    });
+    const withCandidate = await run({ 'finding-vetter': aVet() });
+    const without = await run({ 'finding-vetter': aVet({ lintable: 'no' }) });
+    expect(outcomeOf(withCandidate.result)).toEqual(outcomeOf(without.result));
+  });
+
+  it('asks the vetter for the lint fields without requiring them', async () => {
+    const { calls } = await run({ 'finding-vetter': aVet() });
+    const { prompt, options } = calls.find(call => call.key === 'finding-vetter');
+    expect(prompt).toContain('`category`, `lintable`');
+    expect(options.schema.properties).toMatchObject({
+      category: { type: 'string' },
+      lintable: { enum: ['yes', 'no', 'unsure'] },
+    });
+    expect(options.schema.required).toEqual(['verdict', 'reason']);
+  });
+});
