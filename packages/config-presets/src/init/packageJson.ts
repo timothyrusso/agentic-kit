@@ -14,8 +14,9 @@ export interface PackageJson {
  * each runs once. A new gate goes in `check:ci`, and `check` and CI both pick it up.
  *
  * The catalog checks pass with a SKIP note until `kit.config.json` gains an `i18n` section,
- * `check:arch` until `featuresRoot` or `appRoot` exists and `check:adr` while there is no
- * `docs/adr/`, so the scripts never need editing as the app grows.
+ * `check:arch` until `featuresRoot` or `appRoot` exists, `check:adr` while there is no `docs/adr/`
+ * and `check:lessons` while there is no `docs/lessons/`, so the scripts never need editing as the app
+ * grows.
  */
 export const APP_SCRIPTS: Readonly<Record<string, string>> = {
   lint: 'biome check . && eslint .',
@@ -27,10 +28,11 @@ export const APP_SCRIPTS: Readonly<Record<string, string>> = {
   'check:unused-keys': 'config-presets check-unused-keys',
   'check:hooks': 'config-presets check-hooks',
   'check:adr': 'config-presets check-adr',
+  'check:lessons': 'config-presets check-lessons',
   test: 'jest --passWithNoTests',
   'test:coverage': 'jest --coverage --passWithNoTests',
   'check:ci':
-    'npm run lint && npm run typecheck && npm run check:text && npm run check:i18n && npm run check:unused-keys && npm run check:hooks && npm run check:adr',
+    'npm run lint && npm run typecheck && npm run check:text && npm run check:i18n && npm run check:unused-keys && npm run check:hooks && npm run check:adr && npm run check:lessons',
   check: 'npm run check:ci && npm run check:arch && npm run test',
 };
 
