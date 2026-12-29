@@ -90,6 +90,9 @@ them. Leave them out for a refuted or suspect finding.
   | `call-assertion` | A test that asserts a call instead of a result |
   | `mocked-service` | A test that mocks something that has a Tag |
   | `untested-failure-path` | A failure path that no test reaches |
+  | `rendered-tsx-test` | A test that renders a `.tsx` |
+  | `snapshot-test` | A snapshot instead of an assertion |
+  | `uncontrolled-time` | A test that depends on the real time or on random ids |
   | `logic-bug` | Wrong behaviour that no slug above names |
 
 - **`file`** and **`line`** are the location you verified, which can differ from the one the finding

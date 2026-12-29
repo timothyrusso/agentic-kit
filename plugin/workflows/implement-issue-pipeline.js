@@ -288,32 +288,46 @@ const ruleCandidateKeys = new Set();
 /**
  * The vetter's lint fields with their defaults. A category is a slug whatever its spelling, so one
  * mistake stays one category across runs. An unknown location is `null`, and a line means nothing
- * without its file.
+ * without its file. A line written into the path (`a.ts:12`) is read from there.
  */
 function lintFields(v) {
   const { category, lintable, file, line } = v || {};
   const path = typeof file === 'string' ? oneLine(file.replace(/`/g, ''), 300) : '';
+  const [, name, lineInPath] = path.match(/^(.+?):(\d+)(?:[-:]\d+)*$/) || [null, path, null];
+  const lineNumber = Number.isInteger(line) && line > 0 ? line : Number(lineInPath);
   return {
     category: kebab(String(category ?? '').replace(/([a-z0-9])([A-Z])/g, '$1-$2'), 60) || 'uncategorised',
     lintable: lintable === 'yes' || lintable === 'no' ? lintable : 'unsure',
-    file: path || null,
-    line: path && Number.isInteger(line) && line > 0 ? line : null,
+    file: name || null,
+    line: name && lineNumber > 0 ? lineNumber : null,
   };
 }
 
 /**
- * Lists a confirmed finding once, also when it comes back in a later round. A label, a QA item id
- * or a baseline check name says where the finding was seen, not what is wrong, so there the category
- * and the file are part of its identity: two problems on one item are two candidates.
+ * What makes a finding of a later round the same candidate. A label, a QA item id or a baseline
+ * check name says where the finding was seen, not what is wrong, so there the category and the file
+ * are part of it. Otherwise it is the text without its line numbers, which move with every fix.
  */
-function collectRuleCandidate(f) {
-  if (f.lintable !== 'yes') return;
+function candidateKey(f) {
   const id = f.label ? `${f.source}:${f.label}` : findingKey(f);
-  const carriesText = id === `${f.source}:${normalizeText(f.text)}`;
-  const key = carriesText ? id : [id, f.category, f.file].join(':');
-  if (ruleCandidateKeys.has(key)) return;
-  ruleCandidateKeys.add(key);
-  ruleCandidates.push({ category: f.category, file: f.file, line: f.line, text: oneLine(f.label ?? f.text, 300) });
+  const text = `${f.source}:${normalizeText(f.text)}`;
+  return id === text ? text.replace(/(\.[a-z]+):\d+(?:[-:]\d+)*/g, '$1') : [id, f.category, f.file].join(':');
+}
+
+/**
+ * Lists the candidates of one vetting round, without the ones an earlier round listed. Findings of
+ * the same round are separate problems, so there only an exact repeat is dropped.
+ */
+function collectRuleCandidates(confirmed) {
+  const candidates = confirmed.filter(f => f.lintable === 'yes');
+  const textsOfRound = new Set();
+  for (const f of candidates) {
+    const text = `${f.source}:${normalizeText(f.text)}`;
+    if (ruleCandidateKeys.has(candidateKey(f)) || textsOfRound.has(text)) continue;
+    textsOfRound.add(text);
+    ruleCandidates.push({ category: f.category, file: f.file, line: f.line, text: oneLine(f.label ?? f.text, 300) });
+  }
+  for (const f of candidates) ruleCandidateKeys.add(candidateKey(f));
 }
 
 function ruleCandidateLine({ category, file, line, text }) {
@@ -479,7 +493,7 @@ function findingKey(f) {
   if (f.key) return `${f.source}:${f.key}`;
   const isQa = f.source === 'qa' || f.source === 'qaWeb';
   const tid = isQa ? (f.text.match(/\b[TW]\d{2,}\b/) || [])[0] : null;
-  return tid ? `${f.source}:${tid}` : `${f.source}:${f.text.toLowerCase().replace(/\s+/g, ' ').trim()}`;
+  return tid ? `${f.source}:${tid}` : `${f.source}:${normalizeText(f.text)}`;
 }
 
 function roundFingerprint(findings) {
@@ -677,12 +691,10 @@ async function vetFindings(findings) {
     const v = results[i];
     const verdict = v && v.verdict ? v.verdict : 'confirmed';
     const vettedFinding = { ...f, vetReason: v && v.reason ? v.reason : 'vetter unavailable: kept (fail-safe)' };
-    if (verdict === 'confirmed') {
-      Object.assign(vettedFinding, lintFields(v));
-      collectRuleCandidate(vettedFinding);
-    }
+    if (verdict === 'confirmed') Object.assign(vettedFinding, lintFields(v));
     out[verdict].push(vettedFinding);
   });
+  collectRuleCandidates(out.confirmed);
   if (out.refuted.length > 0) log(`Vet: refuted ${out.refuted.length} finding(s), excluded from the fix`);
   if (out.suspect.length > 0) log(`Vet: ${out.suspect.length} suspect device claim(s) need human eyes, not auto-fixed`);
   return out;

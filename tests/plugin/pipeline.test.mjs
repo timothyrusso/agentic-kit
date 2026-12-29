@@ -762,6 +762,25 @@ describe('implement-issue-pipeline: rule candidates', () => {
     ]);
   });
 
+  it('lists a finding that comes back on another line once', async () => {
+    const moved = 'pay.ts:14: fails with a plain string';
+    const { result } = await run(
+      { 'code-reviewer': (_prompt, count) => aReview(count === 1 ? finding : moved), 'finding-vetter': aVet() },
+      { maxFix: 1 },
+    );
+    expect(result.fixAttempts).toBe(1);
+    expect(result.ruleCandidates).toEqual([candidate]);
+  });
+
+  it('lists the same mistake on two lines of one round twice, and an exact repeat once', async () => {
+    const second = 'pay.ts:90: fails with a plain string';
+    const { result } = await run({
+      'code-reviewer': aReview(finding, second, finding),
+      'finding-vetter': prompt => aVet({ line: prompt.includes(second) ? 90 : 12 }),
+    });
+    expect(result.ruleCandidates).toEqual([candidate, { ...candidate, line: 90, text: second }]);
+  });
+
   it('lists a changes request without a listed finding once, by its label', async () => {
     const { result } = await run(
       {
@@ -799,6 +818,16 @@ describe('implement-issue-pipeline: rule candidates', () => {
     it('lists two different findings on one item in the same round', async () => {
       const { result } = await runQa(aQa(crash, flicker), vetByText, 0);
       expect(result.ruleCandidates).toEqual([crashCandidate, flickerCandidate]);
+    });
+
+    it('lists two findings of one round on one item that share the category and the file', async () => {
+      const refund = '[functional] T01: crash on refund';
+      const { result } = await runQa(
+        aQa(crash, refund),
+        prompt => (prompt.includes(refund) ? { ...crashVet, line: 90 } : crashVet),
+        0,
+      );
+      expect(result.ruleCandidates).toEqual([crashCandidate, { ...crashCandidate, line: 90, text: refund }]);
     });
 
     it('lists a different finding on the same item in a later round', async () => {
@@ -871,6 +900,8 @@ describe('implement-issue-pipeline: rule candidates', () => {
     ['a blank file', { file: ' ', line: 4 }, { file: null, line: null }, '(location not given)'],
     ['a file only', { file: 'a.ts', line: undefined }, { file: 'a.ts', line: null }, '`a.ts`'],
     ['an impossible line', { file: 'a.ts', line: 0 }, { file: 'a.ts', line: null }, '`a.ts`'],
+    ['the line in the file too', { file: 'a.ts:12', line: 12 }, { file: 'a.ts', line: 12 }, '`a.ts:12`'],
+    ['the line only in the file', { file: 'a.ts:7-9', line: undefined }, { file: 'a.ts', line: 7 }, '`a.ts:7`'],
   ])('renders a candidate with %s', async (_case, location, expected, rendered) => {
     const { result, calls } = await run({ 'finding-vetter': aVet(location) });
     expect(result.ruleCandidates).toEqual([{ ...candidate, ...expected }]);

@@ -402,10 +402,10 @@ through `/write-issue`, and never does it without your go-ahead.
 - **In the workflow result** they are `ruleCandidates`, an array of `{ category, file, line, text }`,
   empty when there are none. `file` and `line` are `null` when the vetter gave no location. An
   aborted run throws, so its candidates are only in the comment.
-- **Every vetting round counts**, so a finding that was fixed is still listed. One that comes back in
-  a later round is listed once, unless the reviewer worded it differently. A QA finding on an
-  acceptance criterion or a baseline check is recognised by that item, its category and its file, so
-  two different problems on one item are both listed.
+- **Every vetting round counts**, so a finding that was fixed is still listed. Findings of the same
+  round are all listed. One that comes back in a later round is not listed again: a review finding is
+  recognised by its text without the line numbers, a QA finding by its acceptance criterion or
+  baseline check, its category and its file. A review finding in other words is listed again.
 - **Defaults.** A vetter answer without the fields counts as `uncategorised` and `unsure`, so it is
   no candidate. Refuted and suspect findings never are.
 - **No effect on the run.** Candidates never change the result or which findings are blocking.
