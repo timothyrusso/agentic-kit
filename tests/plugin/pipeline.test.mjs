@@ -671,32 +671,33 @@ describe('implement-issue-pipeline: proposed decisions', () => {
   });
 });
 
-describe('implement-issue-pipeline: rule candidates', () => {
-  const aVet = overrides => ({
-    verdict: 'confirmed',
-    reason: 'real',
-    category: 'untagged-failure',
-    lintable: 'yes',
-    file: 'features/cart/useCases/pay.ts',
-    line: 12,
-    ...overrides,
-  });
-  const aReview = (...blockingFindings) => ({
-    verdict: blockingFindings.length > 0 ? 'CHANGES-REQUESTED' : 'PASS',
-    blockingFindings,
-    report: 'review report',
-  });
-  const finding = 'pay.ts:12: fails with a plain string';
-  const candidate = {
-    category: 'untagged-failure',
-    file: 'features/cart/useCases/pay.ts',
-    line: 12,
-    text: finding,
-  };
-  const run = (overrides, args) =>
-    runPipeline({ issue: 8, kitConfig, maxFix: 0, ...args }, { 'code-reviewer': aReview(finding), ...overrides });
-  const commentOf = calls => calls.find(call => call.key === 'report').prompt;
+/** A vetter answer about a finding that a lint rule could have caught. */
+const aVet = overrides => ({
+  verdict: 'confirmed',
+  reason: 'real',
+  category: 'untagged-failure',
+  lintable: 'yes',
+  file: 'features/cart/useCases/pay.ts',
+  line: 12,
+  ...overrides,
+});
+const aReview = (...blockingFindings) => ({
+  verdict: blockingFindings.length > 0 ? 'CHANGES-REQUESTED' : 'PASS',
+  blockingFindings,
+  report: 'review report',
+});
+const finding = 'pay.ts:12: fails with a plain string';
+const candidate = {
+  category: 'untagged-failure',
+  file: 'features/cart/useCases/pay.ts',
+  line: 12,
+  text: finding,
+};
+const run = (overrides, args) =>
+  runPipeline({ issue: 8, kitConfig, maxFix: 0, ...args }, { 'code-reviewer': aReview(finding), ...overrides });
+const commentOf = calls => calls.find(call => call.key === 'report').prompt;
 
+describe('implement-issue-pipeline: rule candidates', () => {
   it('lists a confirmed lintable finding in the run comment and in the result', async () => {
     const { result, calls } = await run({ 'finding-vetter': aVet() });
     expect(result.ruleCandidates).toEqual([candidate]);
@@ -937,6 +938,252 @@ describe('implement-issue-pipeline: rule candidates', () => {
     expect(options.schema.properties).toMatchObject({
       category: { type: 'string' },
       lintable: { enum: ['yes', 'no', 'unsure'] },
+    });
+    expect(options.schema.required).toEqual(['verdict', 'reason']);
+  });
+});
+
+describe('implement-issue-pipeline: proposed places', () => {
+  const placed = (place, overrides) => aVet({ lintable: 'no', place, lessonsLog: true, ...overrides });
+  const proposal = { ...candidate, place: 'unit test', fallback: false, lesson: null };
+  const fallback = '(only a fallback: the vetter gave no clear place, so a human decides)';
+  const noLog = 'This app has no lessons log (`docs/lessons/`)';
+  const runTwice = (first, second) =>
+    run({ 'finding-vetter': (_prompt, count) => (count === 1 ? first : second) }, { maxFix: 1 });
+
+  it.each(['decision record', 'unit test', 'end-to-end test', 'lesson'])(
+    'proposes a %s in the run comment and in the result',
+    async place => {
+      const { result, calls } = await run({ 'finding-vetter': placed(place) });
+      expect(result.proposedPlaces).toEqual([{ ...proposal, place }]);
+      expect(result.ruleCandidates).toEqual([]);
+      expect(commentOf(calls)).toContain('<summary>Proposed places</summary>');
+      expect(commentOf(calls)).toContain(
+        `\n- **${place}** \`untagged-failure\` \`features/cart/useCases/pay.ts:12\`: ${finding}\n`,
+      );
+    },
+  );
+
+  it('lists a lint rule only as a rule candidate', async () => {
+    const { result, calls } = await run({ 'finding-vetter': placed('lint rule', { lintable: 'yes' }) });
+    expect(result.ruleCandidates).toEqual([candidate]);
+    expect(result.proposedPlaces).toEqual([]);
+    expect(commentOf(calls)).not.toContain('Proposed places');
+  });
+
+  it.each([
+    ['a decision record wins over lintable: yes', placed('decision record', { lintable: 'yes' }), 'decision record'],
+    ['lintable: yes wins over a unit test', placed('unit test', { lintable: 'yes' }), 'lint rule'],
+    ['lintable: yes is enough without a place', aVet(), 'lint rule'],
+  ])('settles a contradiction: %s', async (_case, vet, place) => {
+    const { result } = await run({ 'finding-vetter': vet });
+    expect(result.outstanding).toMatchObject([{ place, fallback: false }]);
+    expect([result.ruleCandidates.length, result.proposedPlaces.length]).toEqual(
+      place === 'lint rule' ? [1, 0] : [0, 1],
+    );
+  });
+
+  it.each([
+    ['answers without the place', { verdict: 'confirmed', reason: 'real' }],
+    ['returns nothing', () => null],
+    ['names an unknown place', placed('wiki page')],
+    ['names a lint rule for a finding that is not lintable', placed('lint rule')],
+  ])('falls back to a lesson, and says so, when the vetter %s', async (_case, vet) => {
+    const { result, calls } = await run({ 'finding-vetter': vet });
+    expect(result.proposedPlaces).toMatchObject([{ place: 'lesson', fallback: true, text: finding }]);
+    expect(result.ruleCandidates).toEqual([]);
+    expect(commentOf(calls)).toContain(`- **lesson** ${fallback} `);
+  });
+
+  it('does not call a lesson the vetter chose a fallback', async () => {
+    const { calls } = await run({ 'finding-vetter': placed('lesson') });
+    expect(commentOf(calls)).not.toContain(fallback);
+  });
+
+  it('omits the section and returns an empty array when nothing was found', async () => {
+    const { result, calls } = await run({ 'code-reviewer': aReview() });
+    expect(result.proposedPlaces).toEqual([]);
+    expect(commentOf(calls)).not.toContain('Proposed places');
+  });
+
+  it.each(['refuted', 'suspect'])('proposes nothing for a %s finding', async verdict => {
+    const { result, calls } = await run({ 'finding-vetter': placed('unit test', { verdict }) });
+    expect(result.proposedPlaces).toEqual([]);
+    expect(result.ruleCandidates).toEqual([]);
+    expect(commentOf(calls)).not.toContain('Proposed places');
+  });
+
+  it('lists every confirmed finding of a round in exactly one of the two lists', async () => {
+    const texts = { lint: 'a.ts:1: plain string', test: 'b.ts:2: wrong total', design: 'c.ts:3: a second store' };
+    const { result } = await run({
+      'code-reviewer': aReview(...Object.values(texts)),
+      'finding-vetter': prompt => {
+        if (prompt.includes(texts.lint)) return aVet();
+        return placed(prompt.includes(texts.test) ? 'unit test' : 'decision record');
+      },
+    });
+    expect(result.ruleCandidates.map(c => c.text)).toEqual([texts.lint]);
+    expect(result.proposedPlaces.map(({ place, text }) => [place, text])).toEqual([
+      ['unit test', texts.test],
+      ['decision record', texts.design],
+    ]);
+  });
+
+  describe('over several rounds', () => {
+    it('still lists a finding that a fix round cleared', async () => {
+      const { result } = await run(
+        {
+          'code-reviewer': (_prompt, count) => (count === 1 ? aReview(finding) : aReview()),
+          'finding-vetter': placed('unit test'),
+        },
+        { maxFix: 2 },
+      );
+      expect(result).toMatchObject({ fixAttempts: 1, outstanding: [], proposedPlaces: [proposal] });
+    });
+
+    it('lists a finding that comes back on another line once', async () => {
+      const { result } = await run(
+        {
+          'code-reviewer': (_prompt, count) => aReview(count === 1 ? finding : finding.replace('12', '14')),
+          'finding-vetter': placed('unit test'),
+        },
+        { maxFix: 1 },
+      );
+      expect(result.fixAttempts).toBe(1);
+      expect(result.proposedPlaces).toEqual([proposal]);
+    });
+
+    it('moves a finding to the rule candidates when a later round finds it lintable', async () => {
+      const { result } = await runTwice(placed('unit test'), aVet());
+      expect(result.ruleCandidates).toEqual([candidate]);
+      expect(result.proposedPlaces).toEqual([]);
+    });
+
+    it('moves a rule candidate to a decision record when a later round calls it a design choice', async () => {
+      const { result } = await runTwice(aVet(), placed('decision record'));
+      expect(result.ruleCandidates).toEqual([]);
+      expect(result.proposedPlaces).toEqual([{ ...proposal, place: 'decision record' }]);
+    });
+
+    it('replaces a fallback with a lesson the vetter chose', async () => {
+      const { result } = await runTwice({ verdict: 'confirmed', reason: 'real' }, placed('lesson'));
+      expect(result.proposedPlaces).toEqual([{ ...proposal, place: 'lesson' }]);
+    });
+
+    it.each([
+      ['a weaker place', placed('lesson')],
+      ['no answer', null],
+    ])('keeps the earlier place when a later round gives %s', async (_case, second) => {
+      const { result } = await runTwice(placed('unit test'), second);
+      expect(result.proposedPlaces).toEqual([proposal]);
+    });
+
+    it('keeps the lesson that only a later round matched', async () => {
+      const { result } = await runTwice(placed('unit test'), placed('lesson', { lesson: 'tagged-failures.md' }));
+      expect(result.proposedPlaces).toEqual([{ ...proposal, lesson: 'tagged-failures.md' }]);
+    });
+
+    it('moves two findings that share an identity, when a later round finds both lintable', async () => {
+      const second = finding.replace('12', '90');
+      const { result } = await run(
+        {
+          'code-reviewer': aReview(finding, second),
+          'finding-vetter': (_prompt, count) => (count <= 2 ? placed('unit test') : aVet()),
+        },
+        { maxFix: 1 },
+      );
+      expect(result.ruleCandidates.map(c => c.text)).toEqual([finding, second]);
+      expect(result.proposedPlaces).toEqual([]);
+    });
+  });
+
+  it('keeps the stronger place of an exact repeat in one round', async () => {
+    const { result } = await run({
+      'code-reviewer': aReview(finding, finding),
+      'finding-vetter': (_prompt, count) => (count === 1 ? placed('lesson') : aVet()),
+    });
+    expect(result.ruleCandidates).toEqual([candidate]);
+    expect(result.proposedPlaces).toEqual([]);
+  });
+
+  describe('for a finding that repeats a lesson', () => {
+    const repeats =
+      '(repeats `docs/lessons/tagged-failures.md`: add this PR to its "Found in", and use something stronger than a lesson)';
+
+    it.each(['tagged-failures.md', 'docs/lessons/tagged-failures.md', '`tagged-failures.md`'])(
+      'names the lesson, given as %s',
+      async lesson => {
+        const { result, calls } = await run({ 'finding-vetter': placed('unit test', { lesson }) });
+        expect(result.proposedPlaces).toEqual([{ ...proposal, lesson: 'tagged-failures.md' }]);
+        expect(commentOf(calls)).toContain(`${finding} ${repeats}\n`);
+      },
+    );
+
+    it('names the lesson on a rule candidate too', async () => {
+      const { result, calls } = await run({ 'finding-vetter': aVet({ lesson: 'tagged-failures.md' }) });
+      expect(result.ruleCandidates).toEqual([{ ...candidate, lesson: 'tagged-failures.md' }]);
+      expect(commentOf(calls)).toContain(`${finding} ${repeats}\n`);
+    });
+
+    it.each(['none', 'README.md', ''])('ignores %j, which is not a lesson file', async lesson => {
+      const { result } = await run({ 'finding-vetter': placed('unit test', { lesson }) });
+      expect(result.proposedPlaces).toEqual([proposal]);
+    });
+  });
+
+  it.each([
+    ['says how to add the log for a lesson in an app without one', placed('lesson', { lessonsLog: false }), true],
+    ['says nothing about the log for another place', placed('unit test', { lessonsLog: false }), false],
+    ['says nothing about the log when the app has one', placed('lesson'), false],
+    ['says nothing about the log when the vetter does not know', placed('lesson', { lessonsLog: undefined }), false],
+  ])('%s', async (_case, vet, isShown) => {
+    const { calls } = await run({ 'finding-vetter': vet });
+    expect(commentOf(calls).includes(noLog)).toBe(isShown);
+    expect(commentOf(calls).includes('`npx config-presets init --yes`')).toBe(isShown);
+  });
+
+  it('shows the proposals of an aborted run in its comment', async () => {
+    const comments = [];
+    await expect(
+      run(
+        {
+          'code-reviewer': (_prompt, count) => (count === 1 ? aReview(finding) : null),
+          'finding-vetter': placed('unit test'),
+          report: prompt => {
+            comments.push(prompt);
+            return 'posted';
+          },
+        },
+        { maxFix: 1 },
+      ),
+    ).rejects.toThrow('code-reviewer returned no result');
+    expect(comments[0]).toContain('ABORTED at verify');
+    expect(comments[0]).toContain('- **unit test** `untagged-failure`');
+  });
+
+  it('leaves the result alone, whatever the place', async () => {
+    const results = await Promise.all(
+      [placed('decision record'), aVet(), placed('lesson'), { verdict: 'confirmed', reason: 'real' }].map(async vet => {
+        const { result } = await run({ 'finding-vetter': vet }, { maxFix: 1 });
+        const { passed, unchecked, fixAttempts, stuck, outstanding } = result;
+        return { result: result.result, passed, unchecked, fixAttempts, stuck, open: outstanding.map(f => f.text) };
+      }),
+    );
+    expect(results).toEqual(results.map(() => results[0]));
+    expect(results[0]).toMatchObject({ result: 'NOT PASSED', fixAttempts: 1, open: [finding] });
+  });
+
+  it('dispatches no agent to write a proposal', async () => {
+    const { calls } = await run({ 'finding-vetter': placed('lesson') });
+    expect(keys(calls).filter(key => key === 'feature-builder')).toHaveLength(1);
+  });
+
+  it('asks the vetter for the place fields without requiring them', async () => {
+    const { calls } = await run({ 'finding-vetter': placed('lesson') });
+    const { prompt, options } = calls.find(call => call.key === 'finding-vetter');
+    expect(prompt).toContain('`place`, `lessonsLog`, and `lesson`');
+    expect(options.schema.properties.place).toEqual({
+      enum: ['decision record', 'lint rule', 'unit test', 'end-to-end test', 'lesson'],
     });
     expect(options.schema.required).toEqual(['verdict', 'reason']);
   });
