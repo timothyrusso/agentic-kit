@@ -7,6 +7,7 @@ Add a record when a decision changes the design, a convention or a trade-off; sc
 | --- | --- | --- | --- |
 | [0001](0001-records-come-from-grilling.md) | A record is written only for a decision settled with the human during grilling | 2026-12-17 | Accepted |
 | [0002](0002-passed-means-that-everything-needed-was-checked.md) | PASSED means that everything needed was checked | 2026-12-28 | Accepted |
+| [0003](0003-lessons-have-their-own-log.md) | An approved mistake goes to the first place that fits; lessons live in `docs/lessons/` | 2026-12-29 | Accepted |
 
 ## How to add a decision
 
