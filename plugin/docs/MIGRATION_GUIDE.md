@@ -114,7 +114,11 @@ takes a newer version by hand, in one change, after bumping the `@timothyrusso/*
    extra jobs). A job that installs packages keeps `contents: read` and
    `persist-credentials: false`; anything that needs a write permission is a job of its own that
    installs nothing.
-5. `npm run check`, then `npm run test:coverage`.
+5. Check that the repository can run the `dependency-review` job: it needs the dependency graph and, when
+   the repository is private, GitHub Code Security or GitHub Advanced Security. Without them the job
+   fails on every pull request, so leave it out of the copy. See "The dependency review" in the
+   `config-presets` README.
+6. `npm run check`, then `npm run test:coverage`.
 
 `init --force` is not a shortcut: it overwrites every file and script it knows, local edits included.
 
