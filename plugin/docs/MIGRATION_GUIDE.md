@@ -31,6 +31,10 @@ npm install @timothyrusso/effect-core "effect@^3.22.0" @tanstack/react-query
 
 TypeScript stays on 5.9 or 6.x: dependency-cruiser 18 does not support TypeScript 7.
 
+The `pr-checks.yml` that `init` writes has a `dependency-review` job, which most private repositories
+cannot run. Remove it there, or every pull request fails: see "The dependency review" in the
+`config-presets` README.
+
 ## 2. `kit.config.json`
 
 Fill in what `init` could not guess:
@@ -115,9 +119,9 @@ takes a newer version by hand, in one change, after bumping the `@timothyrusso/*
    `persist-credentials: false`; anything that needs a write permission is a job of its own that
    installs nothing.
 5. Check that the repository can run the `dependency-review` job: it needs the dependency graph and, when
-   the repository is private, GitHub Code Security or GitHub Advanced Security. Without them the job
-   fails on every pull request, so leave it out of the copy. See "The dependency review" in the
-   `config-presets` README.
+   the repository is private, an organization with GitHub Code Security or GitHub Advanced Security.
+   Without them the job fails on every pull request, so leave it out of the copy. See "The dependency
+   review" in the `config-presets` README.
 6. `npm run check`, then `npm run test:coverage`.
 
 `init --force` is not a shortcut: it overwrites every file and script it knows, local edits included.

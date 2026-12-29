@@ -127,8 +127,8 @@ log may name only the first. Then, in this order:
    ```
 
 **What the repository needs:** the dependency graph turned on. A public repository needs nothing more; a
-private one also needs GitHub Code Security or GitHub Advanced Security, which are paid
-([GitHub's documentation](https://docs.github.com/en/code-security/concepts/supply-chain-security/dependency-review)).
+private one must also belong to an organization with GitHub Code Security or GitHub Advanced Security,
+which are paid ([GitHub's documentation](https://docs.github.com/en/code-security/concepts/supply-chain-security/dependency-review)).
 Without them the job fails on every pull request, so such an app removes it from its copy of the workflow.
 
 TypeScript: the tools support TypeScript 5.9 and 6.x. dependency-cruiser 18 does not support
