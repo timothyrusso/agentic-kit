@@ -9,6 +9,7 @@ import { runDepsCheck } from './checks/deps.js';
 import type { CheckResult } from './checks/files.js';
 import { checkHooks } from './checks/hooks.js';
 import { checkI18n, checkUnusedKeys } from './checks/i18n.js';
+import { checkLessons } from './checks/lessons.js';
 import { checkText } from './checks/text.js';
 import { init } from './init/init.js';
 import { findKitConfig, KitConfigError, loadKitConfig } from './kitConfig.js';
@@ -28,6 +29,7 @@ const USAGE = `Usage: config-presets <command> [options]
   check-hooks          no hook or memoised component holding a stale language
   check-deps           dependency-cruiser architecture rules (--config <file>)
   check-adr            decision log in docs/adr: record format, index rows, supersede links
+  check-lessons        lessons log in docs/lessons: lesson format, index rows per area
 `;
 
 const out = (line: string) => process.stdout.write(`${line}\n`);
@@ -121,6 +123,8 @@ async function main(argv: readonly string[]): Promise<number> {
     }
     case 'check-adr':
       return print(checkAdr(context()));
+    case 'check-lessons':
+      return print(checkLessons(context()));
     case undefined:
     case '--help':
     case '-h':
