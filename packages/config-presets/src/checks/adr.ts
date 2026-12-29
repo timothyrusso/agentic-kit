@@ -1,15 +1,21 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { type CheckResult, projectFiles } from './files.js';
+import type { CheckResult } from './files.js';
+import {
+  dateProblems,
+  fieldValues,
+  INDEX_FILE,
+  linkedRow,
+  logFiles,
+  markdownLines,
+  singleField,
+} from './markdownLog.js';
 
 /** Where the decision log lives, relative to the repository root. */
 const ADR_DIR = 'docs/adr';
-const INDEX_FILE = 'README.md';
 const RECORD_FILE = /^(\d{4})-[^/]+\.md$/;
 const TITLE = /^# (\d{4}): \S/;
-const FIELD = /^- \*\*(Status|Date|Supersedes):\*\*(.*)$/;
 const STATUS = /^(?:Accepted|Superseded by (\d{4}))$/;
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const NUMBER = /^\d{4}$/;
 const SECTIONS = ['## Context', '## Decision', '## Consequences'] as const;
 
@@ -35,15 +41,6 @@ interface IndexRow {
   readonly status: string;
 }
 
-/** The lines of a Markdown file outside fenced code, so an example of the format is never parsed as the real thing. */
-function markdownLines(text: string): string[] {
-  return text
-    .replace(/\r\n/g, '\n')
-    .replace(/^ *(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ *\1[^\n]*$/gm, '')
-    .split('\n')
-    .map(line => line.trimEnd());
-}
-
 function parseRecord(file: string, number: string, text: string): AdrRecord {
   const problems: string[] = [];
   const lines = markdownLines(text);
@@ -52,28 +49,14 @@ function parseRecord(file: string, number: string, text: string): AdrRecord {
   if (!title) problems.push(`the first line is not "# ${number}: <title>"`);
   else if (title[1] !== number) problems.push(`the title says ${title[1]}, the file name says ${number}`);
 
-  const firstSection = lines.findIndex(line => line.startsWith('## '));
-  const fields = lines.slice(0, firstSection < 0 ? lines.length : firstSection).flatMap(line => {
-    const match = FIELD.exec(line);
-    return match ? [{ name: match[1], value: (match[2] ?? '').trim() }] : [];
-  });
-  const valuesOf = (name: string) => fields.filter(field => field.name === name).map(field => field.value);
-  const single = (name: string) => {
-    const values = valuesOf(name);
-    if (values.length === 1) return values[0];
-    problems.push(values.length === 0 ? `no "- **${name}:**" line` : `more than one "- **${name}:**" line`);
-    return undefined;
-  };
-
-  const status = single('Status');
+  const status = singleField(lines, 'Status', problems);
   const statusMatch = status === undefined ? null : STATUS.exec(status);
   if (status !== undefined && !statusMatch) {
     problems.push(`status "${status}" is not "Accepted" or "Superseded by NNNN"`);
   }
-  const date = single('Date');
-  if (date !== undefined && !DATE.test(date)) problems.push(`date "${date}" is not YYYY-MM-DD`);
+  problems.push(...dateProblems(singleField(lines, 'Date', problems)));
 
-  const supersedes = valuesOf('Supersedes').flatMap(value => value.split(',').map(part => part.trim()));
+  const supersedes = fieldValues(lines, 'Supersedes').flatMap(value => value.split(',').map(part => part.trim()));
   for (const value of supersedes.filter(value => !NUMBER.test(value))) {
     problems.push(`"${value}" in the Supersedes line is not a record number: use NNNN, or NNNN, NNNN for several`);
   }
@@ -93,13 +76,8 @@ function parseRecord(file: string, number: string, text: string): AdrRecord {
 /** The rows of the index table: a first cell that is a link, and the status in the fourth. */
 function parseIndex(text: string): IndexRow[] {
   return markdownLines(text).flatMap(line => {
-    if (!line.startsWith('|')) return [];
-    const cells = line
-      .split(/(?<!\\)\|/)
-      .slice(1)
-      .map(cell => cell.trim());
-    const link = /^\[[^\]]*\]\(([^)]+)\)$/.exec(cells[0] ?? '')?.[1];
-    return link === undefined ? [] : [{ link, status: cells[3] ?? '' }];
+    const row = linkedRow(line);
+    return row ? [{ link: row.link, status: row.cells[3] ?? '' }] : [];
   });
 }
 
@@ -164,11 +142,7 @@ export function checkAdr({ rootDir }: AdrCheckOptions): CheckResult {
   const dir = resolve(rootDir, ADR_DIR);
   if (!existsSync(dir)) return { ok: true, summary: `SKIP: no ${ADR_DIR} folder, so no decision log`, problems: [] };
 
-  const files = projectFiles(rootDir)
-    .map(file => file.replaceAll('\\', '/'))
-    .filter(file => file.startsWith(`${ADR_DIR}/`))
-    .map(file => file.slice(ADR_DIR.length + 1))
-    .filter(file => existsSync(resolve(dir, file)));
+  const files = logFiles(rootDir, ADR_DIR);
   const records: AdrRecord[] = [];
   const problems: string[] = [];
   for (const file of files) {
