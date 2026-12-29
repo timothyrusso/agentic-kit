@@ -779,6 +779,63 @@ describe('implement-issue-pipeline: rule candidates', () => {
     ]);
   });
 
+  describe('from QA', () => {
+    const crash = '[functional] T01: crash on pay';
+    const flicker = '[functional] T01: list flickers';
+    const crashVet = aVet({ file: 'a.ts', line: 1 });
+    const flickerVet = aVet({ category: 'unstable-row-handler', file: 'b.tsx', line: 2 });
+    const crashCandidate = { category: 'untagged-failure', file: 'a.ts', line: 1, text: crash };
+    const flickerCandidate = { category: 'unstable-row-handler', file: 'b.tsx', line: 2, text: flicker };
+    const aQa = (...blockingFindings) => ({
+      items: [{ id: 'T01', criterion: 'it works', class: 'flow', verdict: 'FAIL', note: 'broken' }],
+      baseline: [{ check: 'App startup', pass: true }],
+      blockingFindings,
+      report: 'qa report',
+    });
+    const vetByText = prompt => (prompt.includes(flicker) ? flickerVet : crashVet);
+    const runQa = (qa, vet, maxFix) =>
+      run({ 'code-reviewer': aReview(), 'qa-engineer': qa, 'finding-vetter': vet }, { maxFix });
+
+    it('lists two different findings on one item in the same round', async () => {
+      const { result } = await runQa(aQa(crash, flicker), vetByText, 0);
+      expect(result.ruleCandidates).toEqual([crashCandidate, flickerCandidate]);
+    });
+
+    it('lists a different finding on the same item in a later round', async () => {
+      const { result } = await runQa((_prompt, count) => aQa(count === 1 ? crash : flicker), vetByText, 1);
+      expect(result.ruleCandidates).toEqual([crashCandidate, flickerCandidate]);
+    });
+
+    it('lists a finding that comes back in other words once', async () => {
+      const qa = (_prompt, count) => aQa(count === 1 ? crash : '[functional] T01: still crashes when paying');
+      const { result } = await runQa(qa, crashVet, 1);
+      expect(result.fixAttempts).toBe(1);
+      expect(result.ruleCandidates).toEqual([crashCandidate]);
+    });
+
+    it('lists a finding without an item id once, also when the vetter names another category', async () => {
+      const text = '[functional] the cart crashes on pay';
+      const qa = { ...aQa(text), items: [{ ...aQa().items[0], verdict: 'PASS' }] };
+      const { result } = await runQa(qa, (_prompt, count) => (count === 1 ? crashVet : flickerVet), 1);
+      expect(result.fixAttempts).toBe(1);
+      expect(result.ruleCandidates).toEqual([{ ...crashCandidate, text }]);
+    });
+
+    it.each([
+      ['the same cause once', crashVet, ['untagged-failure']],
+      ['another cause separately', flickerVet, ['untagged-failure', 'unstable-row-handler']],
+    ])('lists a baseline check that fails again for %s', async (_case, laterVet, expected) => {
+      const qa = {
+        ...aQa(),
+        items: [{ ...aQa().items[0], verdict: 'PASS' }],
+        baseline: [{ check: 'App startup', pass: false }],
+      };
+      const { result } = await runQa(qa, (_prompt, count) => (count === 1 ? crashVet : laterVet), 1);
+      expect(result.fixAttempts).toBe(1);
+      expect(result.ruleCandidates.map(c => c.category)).toEqual(expected);
+    });
+  });
+
   it('shows the candidates of an aborted run in its comment', async () => {
     const comments = [];
     await expect(

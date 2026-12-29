@@ -302,12 +302,15 @@ function lintFields(v) {
 }
 
 /**
- * Lists a confirmed finding once, also when it comes back in a later round. A finding whose text is
- * a whole report changes its text every round, so its label, category and file identify it.
+ * Lists a confirmed finding once, also when it comes back in a later round. A label, a QA item id
+ * or a baseline check name says where the finding was seen, not what is wrong, so there the category
+ * and the file are part of its identity: two problems on one item are two candidates.
  */
 function collectRuleCandidate(f) {
   if (f.lintable !== 'yes') return;
-  const key = f.label ? [f.source, f.label, f.category, f.file].join(':') : findingKey(f);
+  const id = f.label ? `${f.source}:${f.label}` : findingKey(f);
+  const carriesText = id === `${f.source}:${normalizeText(f.text)}`;
+  const key = carriesText ? id : [id, f.category, f.file].join(':');
   if (ruleCandidateKeys.has(key)) return;
   ruleCandidateKeys.add(key);
   ruleCandidates.push({ category: f.category, file: f.file, line: f.line, text: oneLine(f.label ?? f.text, 300) });
@@ -483,6 +486,10 @@ function roundFingerprint(findings) {
   return findings.map(findingKey).sort().join('\n');
 }
 
+function normalizeText(value) {
+  return value.toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
 /** Whole-word match that ignores case, punctuation and spacing. */
 function mentions(text, name) {
   const words = value => ` ${String(value).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
@@ -496,10 +503,9 @@ function mentions(text, name) {
  * safer than dropping it.
  */
 function isFindingFor(finding, name, { baseline }) {
-  const normalize = value => value.toLowerCase().replace(/\s+/g, ' ').trim();
-  const text = normalize(finding);
+  const text = normalizeText(finding);
   if (baseline && !text.startsWith('[baseline]')) return false;
-  return text.replace(/^\[[^\]]*\] ?/, '').startsWith(`${normalize(name)}:`);
+  return text.replace(/^\[[^\]]*\] ?/, '').startsWith(`${normalizeText(name)}:`);
 }
 
 /**
