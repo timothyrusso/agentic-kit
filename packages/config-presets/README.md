@@ -92,10 +92,44 @@ so neither script needs editing as the app grows.
 | `@timothyrusso/config-presets/tsconfig/expo.json` | `expo/tsconfig.base` plus `strict`, `noUncheckedIndexedAccess`, `noImplicitOverride`, `noFallthroughCasesInSwitch`, `noUnusedLocals`, `noUnusedParameters`, `verbatimModuleSyntax` and `@/*` |
 | `@timothyrusso/config-presets/jest` | `preset: 'jest-expo'`, `@/` mapped to the app root, tests in `__tests__/**/*.test.*` |
 | `lefthook.yml` | pre-commit, one at a time on staged files: Biome check and format (restaged), then ESLint, then the dash check; commit-msg: commitlint, the issue-number check and the dash check |
-| `github/pr-checks.yml` | ubuntu: `npm ci`, commitlint over the PR's commits, the architecture check, `npm run check:ci`, `npm run test:coverage`, `npx expo export --platform ios`; a separate job, the only one with a write permission, keeps one marker comment with the violations on the PR; macOS: a path-filtered simulator build template for native and watch targets |
+| `github/pr-checks.yml` | ubuntu: `npm ci`, commitlint over the PR's commits, the architecture check, `npm run check:ci`, `npm run test:coverage`, `npx expo export --platform ios`; a separate job, the only one with a write permission, keeps one marker comment with the violations on the PR; another blocks [vulnerable packages](#the-dependency-review); macOS: a path-filtered simulator build template for native and watch targets |
 
 An app that already has these files moves to a newer version by hand: see "Re-syncing the CI and
 lefthook presets" in the kit's `MIGRATION_GUIDE.md`.
+
+### The dependency review
+
+The `dependency-review` job of `pr-checks.yml` runs
+[`actions/dependency-review-action`](https://github.com/actions/dependency-review-action) on every pull
+request. It fails when the pull request adds a package, or a version of one, with a known vulnerability of
+`high` or `critical` severity, whether a runtime or a development dependency, direct or not. It reads the
+change through GitHub's API: it installs nothing and needs only `contents: read`. It does not check licenses.
+
+A vulnerable version that is already on the base branch does not fail a pull request: Dependabot alerts
+cover those. Moving from one vulnerable version to another does fail, because the new version is added.
+
+**When it fails**, open the run's summary: it lists every vulnerable package with its advisory, while the
+log may name only the first. Then, in this order:
+
+1. Update the package, or the parent that brings it in (`npm ls <package>` shows which), to a version
+   without the vulnerability.
+2. Only when no version of the parent accepts a fixed one, force it with an
+   [`overrides`](https://docs.npmjs.com/cli/configuring-npm/package-json#overrides) entry in `package.json`.
+   JSON has no comments, so write the reason in the commit message, and remove the entry once the parent
+   is fixed.
+3. As a last resort, when no fixed version exists and a human has agreed, allow that one advisory by its
+   GHSA id, with the reason next to it. Never raise `fail-on-severity` or drop a scope instead.
+
+   ```yaml
+        with:
+          # NOTE: no fixed version yet, and the app never parses untrusted input with it.
+          allow-ghsas: GHSA-xxxx-xxxx-xxxx
+   ```
+
+**What the repository needs:** the dependency graph turned on. A public repository needs nothing more; a
+private one must also belong to an organization with GitHub Code Security or GitHub Advanced Security,
+which are paid ([GitHub's documentation](https://docs.github.com/en/code-security/concepts/supply-chain-security/dependency-review)).
+Without them the job fails on every pull request, so such an app removes it from its copy of the workflow.
 
 TypeScript: the tools support TypeScript 5.9 and 6.x. dependency-cruiser 18 does not support
 TypeScript 7, so `init` adds `typescript ~5.9.3` when the app has none and warns on 7.

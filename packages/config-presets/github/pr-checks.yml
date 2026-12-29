@@ -160,6 +160,22 @@ jobs:
               });
             }
 
+  # NOTE: compares the lockfile of the pull request with its base through GitHub's API, so it needs no
+  # checkout and installs nothing. Only what the pull request adds counts, in every scope: the action's
+  # default is runtime only, and a development package runs on the same machines.
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: high
+          fail-on-scopes: runtime, development, unknown
+          license-check: false
+          show-openssf-scorecard: false
+
   # NOTE: paths-filter reads the pull request's files through the API. On a push it compares with git,
   # which may fetch, so this checkout keeps its credentials: the job installs nothing.
   native-changes:

@@ -29,7 +29,8 @@ interface Comment {
   readonly body: string;
 }
 
-const TEMPLATE_ROOT = join(PACKAGE_ROOT, '../../template');
+const KIT_ROOT = join(PACKAGE_ROOT, '../..');
+const TEMPLATE_ROOT = join(KIT_ROOT, 'template');
 const MARKER = '<!-- arch-violations -->';
 
 const loadYaml = (root: string, file: string) => parse(readFileSync(join(root, file), 'utf8'));
@@ -58,6 +59,7 @@ describe.each([
     expect(Object.fromEntries(Object.entries(jobs).map(([name, { permissions }]) => [name, permissions]))).toEqual({
       check: { contents: 'read' },
       'arch-comment': { 'pull-requests': 'write' },
+      'dependency-review': { contents: 'read' },
       'native-changes': { contents: 'read', 'pull-requests': 'read' },
       native: { contents: 'read' },
     });
@@ -196,6 +198,31 @@ describe.each([
       const [posted] = await commentsAfter({ 'exit-code.txt': '1', 'report.txt': report }, []);
       expect(posted?.body.endsWith(`\n\`\`\`\`\n@acme [link](https://example.com)\n${'`'.repeat(5)}`)).toBe(true);
       expect(posted?.body.length).toBeLessThan(65_536);
+    });
+  });
+});
+
+describe.each([
+  ['preset', PACKAGE_ROOT, 'github/pr-checks.yml'],
+  ['template', TEMPLATE_ROOT, '.github/workflows/pr-checks.yml'],
+  ["the kit's own CI", KIT_ROOT, '.github/workflows/ci.yml'],
+])('the dependency review (%s)', (_label, root, file) => {
+  it('blocks high and critical vulnerabilities in every scope, read-only and with nothing but the action', () => {
+    expect(loadYaml(root, file).jobs['dependency-review']).toEqual({
+      if: "github.event_name == 'pull_request'",
+      'runs-on': 'ubuntu-latest',
+      permissions: { contents: 'read' },
+      steps: [
+        {
+          uses: 'actions/dependency-review-action@v5',
+          with: {
+            'fail-on-severity': 'high',
+            'fail-on-scopes': 'runtime, development, unknown',
+            'license-check': false,
+            'show-openssf-scorecard': false,
+          },
+        },
+      ],
     });
   });
 });

@@ -381,7 +381,8 @@ What counts as checked:
 
 CI gates every PR regardless: the app's `pr-checks.yml` from `config-presets` runs commitlint, the
 architecture check with one marker comment, the other gates of `npm run check` (`npm run check:ci`),
-jest with the coverage floors and an `expo export` bundle.
+jest with the coverage floors and an `expo export` bundle. A job of its own fails a PR that adds a
+package with a high or critical vulnerability; the `config-presets` README says what to do then.
 
 ## `/triage-pr`
 
