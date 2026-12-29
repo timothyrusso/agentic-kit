@@ -89,9 +89,9 @@ checkout of the kit: `claude --plugin-dir <path to agentic-kit>/plugin`.
 
 Every agent reads the kit docs shipped in the plugin (`${CLAUDE_PLUGIN_ROOT}/docs/`), then the
 app's `docs/ARCHITECTURE.md` (its deltas; they win on conflict) and `CLAUDE.md`. They also read
-`docs/adr/README.md`, the index of the [decision log](#decision-log), when it exists. The app's
-`CLAUDE.md` must say that commits carry no `Co-Authored-By` trailer: that line overrides the
-harness default. Each app commits `.claude/agent-memory/` for the QA agents' lessons (see the
+`docs/adr/README.md`, the index of the [decision log](#decision-log), and `docs/lessons/README.md`,
+the index of the [lessons](#lessons), when they exist. The app's `CLAUDE.md` must say that commits carry no `Co-Authored-By` trailer: that line overrides the
+harness default. Each app commits `.claude/agent-memory/` for the QA agents' tool tips (see the
 plugin's `agent-memory/README.md`).
 
 ## Decision log
@@ -206,6 +206,131 @@ In an app with no `docs/adr/` every step below is skipped and a run behaves as b
 5. **`docs-audit`** flags an `Accepted` record that names something no longer in the code
    (suspect) and a doc citing a record number with no file (stale).
 
+## Lessons
+
+A mistake that is only fixed comes back. So the pipeline proposes, for each confirmed finding, the one
+place that keeps it from happening again, and a human says yes or no. A lesson is the last choice: a
+page agents read before they work, for a mistake that no check can catch.
+
+### Where a mistake goes
+
+The first "yes" wins:
+
+| Question, in this order | If yes |
+| --- | --- |
+| Is it really a design choice? | A decision record in `docs/adr/` ([decision log](#decision-log)) |
+| Can a lint rule catch it? | A [rule candidate](#rule-candidates), as an issue in the kit's repository |
+| Can a unit test catch it? | A unit test |
+| Can only the running app show it, in an important flow? | An end-to-end test, or an issue for it when the app has no end-to-end framework |
+| None of these? | A lesson in `docs/lessons/` |
+
+**A lesson that is true for every app** does not go in the app's folder: it goes in the kit's own docs,
+through an issue in the kit's repository, so every app gets it.
+
+### Lesson format
+
+One file per lesson, `docs/lessons/<short-title>.md`, in lower case with hyphens and no number in
+front:
+
+```markdown
+# Short title of the lesson
+
+- **Area:** UI
+- **Added:** 2026-12-28
+- **Found in:** #123
+
+## Mistake
+
+What went wrong, in one or two sentences.
+
+## Do instead
+
+The rule to follow next time, clear enough for an agent.
+
+## Why not a check
+
+Why a lint rule or a test cannot catch it.
+```
+
+- `Area` is one of: UI, Navigation, State, Data, Errors, Native, Tests, Workflow.
+- `Added` is `YYYY-MM-DD`.
+- `Found in` lists every pull request where the mistake happened, separated by commas (`#123, #130`).
+  Two or more mean that the lesson is not enough, and something stronger is needed.
+- `## Why not a check` makes sure the cheaper options were considered first.
+- A lesson fits on one screen. A short code example may go under `## Do instead`, next to the text.
+
+A filled example, `plain-error-messages.md`:
+
+```markdown
+# Plain error messages
+
+- **Area:** Errors
+- **Added:** 2026-12-28
+- **Found in:** #123
+
+## Mistake
+
+The app showed "Request failed with status 503" to the user.
+
+## Do instead
+
+Say what happened and what the user can do, in simple words. For example: "We could not load your
+items. Check your connection and try again."
+
+## Why not a check
+
+A tool can check that a message exists, not that a person understands it.
+```
+
+### Lessons index format
+
+`docs/lessons/README.md` has a title, a line saying what the log is, one table per area and a short
+"How to add a lesson" list. Areas with no lesson are left out. A lesson and its row land in the same
+change, and the row repeats the lesson's `Found in`:
+
+```markdown
+# Lessons
+
+Mistakes we do not want to repeat. Read this whole page, then open the lessons for your area.
+
+## Errors
+
+| Lesson | Do instead | Found in |
+| --- | --- | --- |
+| [Plain error messages](plain-error-messages.md) | Say what happened and what the user can do | #123 |
+```
+
+### The lessons check
+
+`npm run check:lessons` (`config-presets check-lessons`, part of `npm run check`) fails on a lesson or
+an index that breaks these formats, on an unknown area, on a lesson with no row, two rows or a row
+under another area, on a row with no lesson, and on a `Found in` that differs between the two. It
+passes with a note when there is no `docs/lessons/`. `config-presets init` writes the empty index.
+
+### How the pipeline uses the lessons
+
+1. **The vetter proposes.** For each confirmed finding, `finding-vetter` returns the first place that
+   fits. Refuted and suspect findings get none.
+2. **The run relays the proposals.** Lint rules are the [rule candidates](#rule-candidates), the rest
+   are the [proposed places](#proposed-places). Nothing is written yet, and an unattended run stops
+   here.
+3. **`/implement-issue` asks**, yes or no for each one, in one message after its report and before bot
+   triage, so what is added is on the PR when the bots review it. With no proposal it does not stop.
+4. **On yes, it is added.** `feature-builder` adds a test or a lesson on the PR branch, each in its own
+   commit, and pushes once `npm run check` passes. A lint rule, or an end-to-end test in an app with no
+   framework for it, becomes an issue. A decision is first settled with you and written under
+   `### Decisions` in the issue, and only then becomes a record.
+5. **Agents read the log.** The explorer, the builder and the code reviewer read the whole index, then
+   open the lessons of the areas they work on. The explorer reports the "Lessons that apply", and the
+   reviewer blocks a diff that repeats one, or that adds or removes a lesson nobody asked for.
+6. **A mistake that comes back** is matched to its lesson by the vetter. The proposal is then to add the
+   PR to `Found in` and to use something stronger than a lesson.
+7. **A lesson is deleted** when a lint rule or a test covers it. Git keeps the history.
+8. **`docs-audit`** flags a lesson that names something no longer in the code (suspect).
+
+In an app with no `docs/lessons/` agents read nothing and never create the folder. A proposed lesson
+then says that the app has no lessons log and that `npx config-presets init --yes` adds one.
+
 ## The pieces
 
 | Piece | Plugin path | Role |
@@ -217,9 +342,9 @@ In an app with no `docs/adr/` every step below is skipped and a run behaves as b
 | `code-reviewer` | `agents/code-reviewer.md` | Read-only. Reviews the diff against the rules the linters do not enforce |
 | `qa-engineer` | `agents/qa-engineer.md` | Mobile QA with agent-device: baseline plus one item per acceptance criterion |
 | `qa-web-engineer` | `agents/qa-web-engineer.md` | Web QA with agent-browser; same contract, never a simulator |
-| `finding-vetter` | `agents/finding-vetter.md` | Read-only skeptic: tries to refute one blocking finding before it can trigger a fix, and says whether a linter could have caught a confirmed one |
+| `finding-vetter` | `agents/finding-vetter.md` | Read-only skeptic: tries to refute one blocking finding before it can trigger a fix, and proposes the one place that keeps a confirmed one from coming back |
 | `qa-baseline` | `skills/qa-baseline/` | The standing regression checks, filled from `qa.baseline` |
-| `implement-issue` | `skills/implement-issue/` | The front door: judge, grill if needed, delegate, report, then triage |
+| `implement-issue` | `skills/implement-issue/` | The front door: judge, grill if needed, delegate, report, ask about the proposals, then triage |
 | `triage-pr` | `skills/triage-pr/` | The bot-review loop; bots listed in `triage-bots.json` (an app may override with `.claude/triage-bots.json`) |
 | `implement-issue-pipeline` | `workflows/implement-issue-pipeline.js` | The pipeline, single encoding, with the canonical defaults |
 | Supporting skills | `skills/` | `dogfood`, `handoff`, `grilling`, `grill-me`, `grill-deck`, `teach`, `writing-great-skills`, `docs-audit`, `agent-device` |
@@ -253,7 +378,8 @@ flowchart TD
         LOOP -->|"no, or stuck"| REPORT["one consolidated PR comment"]
         REPORT --> VISUAL["visual summary, best effort"]
     end
-    VISUAL --> TRIAGE["Stage 5: /triage-pr until the bots are quiet"]
+    VISUAL --> ASK["Stage 4: report, ask where the mistakes go, add the approved ones"]
+    ASK --> TRIAGE["Stage 5: /triage-pr until the bots are quiet"]
     TRIAGE --> HUMAN["human PR review, CI gate"]
     HUMAN --> MERGE["merge, never automated"]
 ```
@@ -276,7 +402,7 @@ or a web page never counts as your choice.
 | 1 Judge | only on doubts | Two lenses: is it clear enough to build, and is it a good idea. Doubts with teeth start `grilling`; the answers are folded back into the issue body with your approval, a settled design decision as a `### Decisions` entry ([decision log](#how-the-pipeline-uses-it)) |
 | 2 Announce | no | States its reading and proceeds without waiting: interrupt if it is wrong |
 | 3 Delegate | no | Runs the workflow with `{ issue, kitConfig, ...overrides }` |
-| 4 Report | no | PR link, the result (`PASSED`, `INCOMPLETE` or `NOT PASSED`), verdicts, fix rounds, anything outstanding or not checked, the builder's proposed decisions, the [rule candidates](#rule-candidates) with an offer to file a kit issue for one. Never merges |
+| 4 Report | only with proposals | PR link, the result (`PASSED`, `INCOMPLETE` or `NOT PASSED`), verdicts, fix rounds, anything outstanding or not checked, the builder's proposed decisions, then the [rule candidates](#rule-candidates) and the [proposed places](#proposed-places): yes or no for each, and the approved ones are added before triage. Never merges |
 | 5 Triage | only on judgment calls | Runs `/triage-pr` on the PR, announced, not asked |
 
 Flags are overrides; the defaults live in the workflow. `--skip-triage` is the one skill-local
@@ -299,7 +425,7 @@ install and build.
   move is skipped with the remediation `gh auth refresh -s project`, and the run carries on.
 - **One pipeline comment**, posted at the end even when a stage aborts: a status header (the
   [result](#the-result), or `ABORTED`) plus collapsible build, review, QA and vetting reports, and
-  the [rule candidates](#rule-candidates) when there are any.
+  the [rule candidates](#rule-candidates) and [proposed places](#proposed-places) when there are any.
   Agents never post their own comments.
 - **At most one visual summary comment**, only when the explorer proposed visual subjects: up to
   four after-only screenshots from device QA, downscaled and converted to WebP, pushed to the
@@ -323,7 +449,8 @@ gate-free: clarification happens before it, approval at PR review.
   against the diff, the code and the QA evidence. Refuted findings are dropped and reported;
   device claims that cannot be verified without driving the app again become `suspects`, never
   auto-fixed, and block a clean pass. For a confirmed finding the vetter also names the mistake and
-  says whether a linter could have caught it ([rule candidates](#rule-candidates)).
+  proposes the one place that keeps it from coming back ([rule candidates](#rule-candidates) and
+  [proposed places](#proposed-places)).
 - **Convergent fix loop.** Up to `maxFix` rounds, each fingerprinted; a round that reproduces an
   earlier findings set stops the loop with `stuck: true`. Later rounds are told what already
   failed and which findings `[PERSISTS]`.
@@ -350,7 +477,7 @@ gate-free: clarification happens before it, approval at PR review.
 
 It returns `{ prUrl, explored, reviewVerdict, qaVerdict, qaItems, qaWebVerdict, qaWebItems,
 fixAttempts, stuck, result, passed, unchecked, outstanding, suspects, refuted, proposedDecisions,
-ruleCandidates }`. A lane that did not run reads `'skipped'`.
+ruleCandidates, proposedPlaces }`. A lane that did not run reads `'skipped'`.
 
 ### The result
 
@@ -394,14 +521,15 @@ finding with a `category` (a kebab-case slug that names the mistake, such as `un
 `unsure`). The findings with `yes` are the rule candidates.
 
 **A category seen in two runs becomes a rule.** The PR comments are the record: search them for the
-slug. Each rule is its own issue in the kit's repository. `/implement-issue` offers to file one
-through `/write-issue`, and never does it without your go-ahead.
+slug. Each rule is its own issue in the kit's repository. `/implement-issue` asks about each
+candidate and files one through `/write-issue`, never without your go-ahead.
 
 - **In the run comment** they are the "Rule candidates" section: category, `file:line` and one line
   of text each. A run with none has no such section.
 - **In the workflow result** they are `ruleCandidates`, an array of `{ category, file, line, text }`,
-  empty when there are none. `file` and `line` are `null` when the vetter gave no location. An
-  aborted run throws, so its candidates are only in the comment.
+  empty when there are none. `file` and `line` are `null` when the vetter gave no location. A finding
+  that repeats a [lesson](#lessons) also has `lesson`, its file name. An aborted run throws, so its
+  candidates are only in the comment.
 - **Every vetting round counts**, so a finding that was fixed is still listed. Findings of the same
   round are all listed. One that comes back in a later round is not listed again: a review finding is
   recognised by its text without the line numbers, a QA finding by its acceptance criterion or
@@ -409,6 +537,25 @@ through `/write-issue`, and never does it without your go-ahead.
 - **Defaults.** A vetter answer without the fields counts as `uncategorised` and `unsure`, so it is
   no candidate. Refuted and suspect findings never are.
 - **No effect on the run.** Candidates never change the result or which findings are blocking.
+
+### Proposed places
+
+Every confirmed finding that is not a rule candidate gets one of the other places of the
+[lessons table](#where-a-mistake-goes): `decision record`, `unit test`, `end-to-end test` or `lesson`.
+Each finding is in exactly one of the two lists.
+
+- **In the run comment** they are the "Proposed places" section, one line each: the place, category,
+  `file:line` and text. A run with none has no such section.
+- **In the workflow result** they are `proposedPlaces`, an array of
+  `{ place, fallback, category, file, line, text, lesson }`. `lesson` is the file name of the lesson
+  the finding repeats, else `null`.
+- **Always one place.** When the vetter contradicts itself a decision record wins, then `lintable: yes`
+  means the lint rule. When it gives no clear place the proposal is a lesson with `fallback: true`,
+  and the comment says so, because a human decides on it.
+- **Every vetting round counts**, with the same rules as the rule candidates. When a later round gives
+  a finding a stronger place (one higher in the table), that place replaces the earlier one.
+- **No effect on the run.** Proposals never change the result or which findings are blocking, and the
+  workflow writes none of them.
 
 ## `/triage-pr`
 
