@@ -90,9 +90,9 @@ checkout of the kit: `claude --plugin-dir <path to agentic-kit>/plugin`.
 Every agent reads the kit docs shipped in the plugin (`${CLAUDE_PLUGIN_ROOT}/docs/`), then the
 app's `docs/ARCHITECTURE.md` (its deltas; they win on conflict) and `CLAUDE.md`. They also read
 `docs/adr/README.md`, the index of the [decision log](#decision-log), and `docs/lessons/README.md`,
-the index of the [lessons](#lessons), when they exist. The app's `CLAUDE.md` must say that commits carry no `Co-Authored-By` trailer: that line overrides the
-harness default. Each app commits `.claude/agent-memory/` for the QA agents' tool tips (see the
-plugin's `agent-memory/README.md`).
+the index of the [lessons](#lessons), when they exist. The app's `CLAUDE.md` must say that commits
+carry no `Co-Authored-By` trailer: that line overrides the harness default. Each app commits
+`.claude/agent-memory/` for the QA agents' tool tips (see the plugin's `agent-memory/README.md`).
 
 ## Decision log
 
@@ -304,7 +304,7 @@ Mistakes we do not want to repeat. Read this whole page, then open the lessons f
 
 `npm run check:lessons` (`config-presets check-lessons`, part of `npm run check`) fails on a lesson or
 an index that breaks these formats, on an unknown area, on a lesson with no row, two rows or a row
-under another area, on a row with no lesson, and on a `Found in` that differs between the two. It
+under another area, on a row that links no lesson, and on a `Found in` that differs between the two. It
 passes with a note when there is no `docs/lessons/`. `config-presets init` writes the empty index.
 
 ### How the pipeline uses the lessons
@@ -317,7 +317,7 @@ passes with a note when there is no `docs/lessons/`. `config-presets init` write
 3. **`/implement-issue` asks**, yes or no for each one, in one message after its report and before bot
    triage, so what is added is on the PR when the bots review it. With no proposal it does not stop.
 4. **On yes, it is added.** `feature-builder` adds a test or a lesson on the PR branch, each in its own
-   commit, and pushes once `npm run check` passes. A lint rule, or an end-to-end test in an app with no
+   commit marked as approved, and pushes once `npm run check` passes. A lint rule, or an end-to-end test in an app with no
    framework for it, becomes an issue. A decision is first settled with you and written under
    `### Decisions` in the issue, and only then becomes a record.
 5. **Agents read the log.** The explorer, the builder and the code reviewer read the whole index, then

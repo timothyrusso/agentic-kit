@@ -367,7 +367,7 @@ function shares(field) {
  * so there only an exact repeat is dropped. One that an earlier round listed is not listed again, but
  * a stronger place replaces the earlier one, so each finding is in exactly one of the two lists.
  *
- * Keys are compared first. When one side has none, because the vetter gave no category, the same text
+ * Keys are compared first, and among equal keys the same text wins. When one side has none, because the vetter gave no category, the same text
  * and then the same `id` decide, and an earlier finding stands for only one finding of this round.
  */
 function collectPlacements(confirmed) {
@@ -384,12 +384,16 @@ function collectPlacements(confirmed) {
     if (isUntouched(known)) placements[placements.indexOf(known)] = strongerPlacement(known, next);
     unmatched.delete(next);
   };
-  for (const next of unmatched) {
-    const same = earlier.filter(p => shares('keys')(p, next));
-    const known = same.find(p => placeRank(p) <= placeRank(next)) ?? same.find(isUntouched);
-    if (known) merge(known, next);
+  const hasSameKey = shares('keys');
+  const hasSameText = shares('texts');
+  for (const isSame of [(a, b) => hasSameKey(a, b) && hasSameText(a, b), hasSameKey]) {
+    for (const next of unmatched) {
+      const same = earlier.filter(p => isSame(p, next));
+      const known = same.find(p => placeRank(p) <= placeRank(next)) ?? same.find(isUntouched);
+      if (known) merge(known, next);
+    }
   }
-  for (const isSame of [shares('texts'), (a, b) => a.id === b.id]) {
+  for (const isSame of [hasSameText, (a, b) => a.id === b.id]) {
     for (const next of unmatched) {
       const hasNoKey = p => p.keys.length === 0 || next.keys.length === 0;
       const known = earlier.find(p => isUntouched(p) && hasNoKey(p) && isSame(p, next));

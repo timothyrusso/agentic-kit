@@ -836,6 +836,17 @@ describe('implement-issue-pipeline: rule candidates', () => {
       expect(result.ruleCandidates).toEqual([crashCandidate, flickerCandidate]);
     });
 
+    it('lists both when a finding comes back after a new one on the same item, category and file', async () => {
+      const refund = '[functional] T01: crash on refund';
+      const { result } = await runQa(
+        (_prompt, count) => (count === 1 ? aQa(crash) : aQa(refund, crash)),
+        prompt => (prompt.includes(refund) ? crashVet : { ...crashVet, lintable: 'no', place: 'unit test' }),
+        1,
+      );
+      expect(result.ruleCandidates.map(c => c.text)).toEqual([refund]);
+      expect(result.proposedPlaces.map(p => p.text)).toEqual([crash]);
+    });
+
     it('lists a finding that comes back in other words once', async () => {
       const qa = (_prompt, count) => aQa(count === 1 ? crash : '[functional] T01: still crashes when paying');
       const { result } = await runQa(qa, crashVet, 1);

@@ -143,8 +143,7 @@ Stage 5, also with `--skip-triage`: what is added must be on the PR before the b
 
 1. **Prepare.** Read the PR diff (`gh pr diff <pr>`): when a fix round already added the test that
    covers a finding, say so and do not ask about it again (when `lesson` is set, ask only about that
-   lesson). Look for `docs/lessons/`, `docs/adr/` and an
-   end-to-end framework in the app.
+   lesson). Look for `docs/lessons/`, `docs/adr/` and an end-to-end framework in the app.
 2. **Ask in one message**, both lists together, numbered, yes or no for each, with "no to all" as an
    easy answer. For each one give `category`, `file:line` (a `null` location was not given), `text`,
    the place, and what a yes does (step 3). Also say when:

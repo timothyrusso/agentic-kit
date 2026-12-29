@@ -175,6 +175,9 @@ the human approved, listed in your prompt. The formats are in
 - **A decision record**: only from a `### Decisions` entry of the issue, as in "Decision records". A
   yes to the proposal alone is not an entry: hand it back.
 - **A lint rule** is never yours: it goes to the kit's repository.
+- **Say that it was approved.** The body of every commit of this mode ends with the line
+  `Approved proposal of PR #<number>`, so a later review of the same PR does not block it. Never write
+  that line outside this mode.
 - **Check, then push.** One commit per proposal, after one `npm run check` over all of them. Push only
   when it passes. A test that fails because the mistake is still in the code is not added: hand it
   back.

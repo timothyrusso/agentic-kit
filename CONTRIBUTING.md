@@ -17,8 +17,9 @@ ESLint (`lint`), the text guard (`check:text`: no em or en dash anywhere, Markdo
 consuming app name or GitHub project id in `plugin/` or `packages/`), the schema copy
 (`check:schema`), the plugin docs copies (`check:plugin`), dependency-cruiser on `packages/`
 (`check:deps`), the kit's own decision log in `docs/adr/` (`check:adr`, which builds `config-presets`
-and runs its CLI), its lessons log in `docs/lessons/` (`check:lessons`, the same way), `tsc --noEmit` per package (`typecheck`), jest per package and the plugin tests
-(`test`). Later work adds gates and never weakens one.
+and runs its CLI), its lessons log in `docs/lessons/` (`check:lessons`, the same way), `tsc --noEmit`
+per package (`typecheck`), jest per package and the plugin tests (`test`). Later work adds gates and
+never weakens one.
 
 ## Conventions
 

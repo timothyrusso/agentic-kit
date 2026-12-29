@@ -88,8 +88,9 @@ see, plus real correctness.
        propose a decision, never record one on its own.
    - **Lessons log** (`docs/lessons/`), two blocking cases:
      - a line the diff adds repeats the mistake of a lesson: name the lesson file in the finding;
-     - the diff adds or removes a lesson that neither the issue nor its clarifications ask for: a
-       human approves each one, so the builder never writes one on its own.
+     - the diff adds or removes a lesson that no human approved. The issue or its clarifications ask
+       for an approved one, or its commit ends with the line `Approved proposal of PR #<number>`, which
+       the builder writes only after a yes to the proposal of an earlier run.
    - **No co-author trailer.** Commits on the branch follow `type(<issue>): message` and carry
      no `Co-Authored-By` trailer or "Generated with" line (`git log origin/main..HEAD`).
 2. **Correctness:** logic bugs, missing error or edge handling, unhandled async failure,
