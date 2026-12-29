@@ -27,6 +27,22 @@ jobs:
       - run: npm run check
       - run: npm run build
 
+  # NOTE: compares the lockfile of the pull request with its base through GitHub's API, so it needs no
+  # checkout and installs nothing. Only what the pull request adds counts, in every scope: the action's
+  # default is runtime only, and a development package runs on the same machines.
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: high
+          fail-on-scopes: runtime, development, unknown
+          license-check: false
+          show-openssf-scorecard: false
+
   # NOTE: installs template/ against the packed kit packages and runs its gates (npm run check,
   # the architecture rules and their fixtures, expo export for iOS). See scripts/verify-template.js.
   template:
