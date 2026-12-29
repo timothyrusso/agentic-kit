@@ -17,7 +17,7 @@ ESLint (`lint`), the text guard (`check:text`: no em or en dash anywhere, Markdo
 consuming app name or GitHub project id in `plugin/` or `packages/`), the schema copy
 (`check:schema`), the plugin docs copies (`check:plugin`), dependency-cruiser on `packages/`
 (`check:deps`), the kit's own decision log in `docs/adr/` (`check:adr`, which builds `config-presets`
-and runs its CLI), `tsc --noEmit` per package (`typecheck`), jest per package and the plugin tests
+and runs its CLI), its lessons log in `docs/lessons/` (`check:lessons`, the same way), `tsc --noEmit` per package (`typecheck`), jest per package and the plugin tests
 (`test`). Later work adds gates and never weakens one.
 
 ## Conventions
@@ -135,6 +135,10 @@ read at run start, and `config-presets` ships a copy of the Feature issue templa
 a source run `npm run sync:plugin-docs`; `npm run check:plugin` fails while a copy differs, is
 missing or has no source. Never edit the copies. `CONTRIBUTING.md` is about the kit itself and is
 not shipped.
+
+A lesson from a mistake that is true for every app goes in one of these docs, not in an app's
+`docs/lessons/`: that is how every app gets it. The kit's own `docs/lessons/` is only for mistakes
+made while working on the kit.
 
 The docs describe what the packages do. When a change alters behaviour a doc describes (a rule, an
 export, a default), update the doc in the same PR. `EFFECT_PRIMER.md` stays under 400 lines, in
