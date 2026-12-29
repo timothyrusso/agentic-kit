@@ -126,6 +126,18 @@ describe('checkLessons on the index', () => {
     });
   });
 
+  it('fails on a row without a link, wherever it is in the table', () => {
+    const { ok, problems } = check({
+      'README.md': index(area('Errors', '| Gone lesson | Say it | #9 |', row('a.md'), '| Another | Say it | #9 |')),
+      'a.md': lesson(),
+    });
+    expect(ok).toBe(false);
+    expect(problems).toEqual([
+      'docs/lessons/README.md: the row "| Gone lesson | Say it | #9 |" under "## Errors" links no lesson',
+      'docs/lessons/README.md: the row "| Another | Say it | #9 |" under "## Errors" links no lesson',
+    ]);
+  });
+
   it('fails on two rows for one lesson', () => {
     expect(check({ 'README.md': index(area('Errors', row('a.md'), row('a.md'))), 'a.md': lesson() })).toMatchObject({
       ok: false,

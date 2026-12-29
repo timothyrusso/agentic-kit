@@ -91,6 +91,21 @@ function parseIndex(text: string): IndexRow[] {
   return rows;
 }
 
+/** The table rows under an area that link no lesson, without the header and the separator of the table. */
+function unlinkedRowProblems(text: string): string[] {
+  const isSeparator = (line: string | undefined) => line !== undefined && /^\|[\s:|-]+$/.test(line);
+  const problems: string[] = [];
+  const lines = markdownLines(text);
+  let heading: string | undefined;
+  lines.forEach((line, i) => {
+    if (line.startsWith('## ')) heading = line.slice(3).trim();
+    if (heading === undefined || !AREAS.includes(heading) || !line.startsWith('|')) return;
+    if (isSeparator(line) || isSeparator(lines[i + 1]) || linkedRow(line)) return;
+    problems.push(`${INDEX}: the row "${line}" under "## ${heading}" links no lesson`);
+  });
+  return problems;
+}
+
 function rowProblems(row: IndexRow, { file, area, foundIn }: Lesson): string[] {
   const problems: string[] = [];
   if (area !== undefined && row.heading !== area) {
@@ -133,7 +148,8 @@ export function checkLessons({ rootDir }: LessonsCheckOptions): CheckResult {
   const read = (file: string) => readFileSync(resolve(dir, file), 'utf8');
   const entries = files.filter(file => file !== INDEX_FILE);
   const lessons = entries.filter(file => LESSON_FILE.test(file)).map(file => parseLesson(file, read(file)));
-  const rows = files.includes(INDEX_FILE) ? parseIndex(read(INDEX_FILE)) : [];
+  const index = files.includes(INDEX_FILE) ? read(INDEX_FILE) : '';
+  const rows = parseIndex(index);
 
   const problems = [
     ...entries
@@ -144,6 +160,7 @@ export function checkLessons({ rootDir }: LessonsCheckOptions): CheckResult {
       ),
     ...lessons.flatMap(lesson => lesson.problems.map(problem => `${LESSONS_DIR}/${lesson.file}: ${problem}`)),
     ...indexProblems(files, lessons, rows),
+    ...unlinkedRowProblems(index),
   ];
   if (problems.length > 0) {
     return { ok: false, summary: `FAIL: ${problems.length} lessons log problem(s)`, problems };
