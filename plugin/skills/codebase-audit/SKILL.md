@@ -123,8 +123,8 @@ source files** in this order. A project with fewer is read whole.
    Read on from there until the budget is used, skip what you already opened, and after the last file
    go on with the first. `P` is how many monthly runs one full round takes: 12 per 180 files, rounded up.
 
-When git has no history to ask, step 2 falls away. Read the tests of a file only when a rule or a
-candidate needs them. If you opened fewer files than planned, say so.
+When git has no history to ask, or the clone is shallow, step 2 falls away. Read the tests of a file
+only when a rule or a candidate needs them. If you opened fewer files than planned, say so.
 
 ## From candidates to findings
 

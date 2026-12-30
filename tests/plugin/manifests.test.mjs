@@ -127,10 +127,13 @@ describe('plugin manifests', () => {
     expect(rows).toEqual(places);
   });
 
-  it('blocks the file-writing tools while codebase-audit runs, and lets an agent start it', () => {
+  it('blocks the file-writing tools while codebase-audit runs', () => {
     const meta = frontmatter('plugin/skills/codebase-audit/SKILL.md');
     expect(meta['disallowed-tools'].split(', ')).toEqual(['Write', 'Edit', 'NotebookEdit']);
-    expect(meta['disable-model-invocation']).toBeUndefined();
+  });
+
+  it('lets an agent start codebase-audit', () => {
+    expect(frontmatter('plugin/skills/codebase-audit/SKILL.md')['disable-model-invocation']).toBeUndefined();
   });
 
   it('points codebase-audit only at skills and files the plugin ships', () => {
