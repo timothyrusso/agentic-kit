@@ -107,6 +107,7 @@ describe('parseKitConfig', () => {
     '../payments',
     'a/../b',
     'features/*',
+    'features/{auth,payments}',
     'a\\b',
     'features/payments ',
   ])('rejects %j as a high-risk path', path => {

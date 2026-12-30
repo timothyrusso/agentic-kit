@@ -378,7 +378,8 @@ flowchart TD
         VET --> LOOP{"confirmed findings and rounds left?"}
         LOOP -->|"yes, new findings"| FIX["fix round"]
         FIX --> VERIFY
-        LOOP -->|"no, or stuck"| REPORT["one consolidated PR comment"]
+        LOOP -->|"no, or stuck"| RISK["risk level from the changed files"]
+        RISK --> REPORT["one consolidated PR comment"]
         REPORT --> VISUAL["visual summary, best effort"]
     end
     VISUAL --> ASK["Stage 4: report, ask where the mistakes go, add the approved ones"]
@@ -427,9 +428,9 @@ install and build.
   `github.statusOptions.done` is optional. Without the `project` scope on the gh token the board
   move is skipped with the remediation `gh auth refresh -s project`, and the run carries on.
 - **One pipeline comment**, posted at the end even when a stage aborts: a status header (the
-  [result](#the-result), or `ABORTED`), the [risk level](#risk-level), plus collapsible build, review, QA and vetting reports, and
-  the [rule candidates](#rule-candidates) and [proposed places](#proposed-places) when there are any.
-  Agents never post their own comments.
+  [result](#the-result), or `ABORTED`) and the [risk level](#risk-level), plus collapsible build,
+  review, QA and vetting reports, and the [rule candidates](#rule-candidates) and
+  [proposed places](#proposed-places) when there are any. Agents never post their own comments.
 - **At most one visual summary comment**, only when the explorer proposed visual subjects: up to
   four after-only screenshots from device QA, downscaled and converted to WebP, pushed to the
   per-PR branch `qa-evidence/pr-<n>` (never the feature branch), linked from
@@ -555,7 +556,8 @@ another name, or for payments:
 
 - **Not computed.** When the list of files is missing, or does not have as many files as the PR, or
   when `risk` in `kit.config.json` is invalid, the comment says `**Risk: not computed**` with the
-  reason, in the same place, and the run continues. It is never shown as low.
+  reason, in the same place, and the run continues. It is never shown as low. The check compares the
+  number of files, so it cannot see a path that the agent copied wrong.
 - **When.** Once, right before the run comment, so it covers the fix rounds, and also on an aborted
   run. A later push is not counted.
 - **In the workflow result** it is `risk`, `{ level, reasons }`, where `level` is `high`, `medium`,

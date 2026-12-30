@@ -1475,6 +1475,7 @@ describe('implement-issue-pipeline: risk', () => {
       ['an empty entry', { highPaths: [''] }],
       ['the whole repository', { highPaths: ['./'] }],
       ['a glob', { highPaths: ['features/*'] }],
+      ['a brace glob', { highPaths: ['features/{auth,payments}'] }],
       ['an absolute path', { highPaths: ['/features/payments'] }],
       ['a path outside the repository', { highPaths: ['features/../../other'] }],
     ])('computes no level for a setting with %s, and still runs', async (_case, invalid) => {

@@ -501,7 +501,7 @@ const LOGIC_FOLDERS = ['domain', 'data', 'useCases', 'state', 'di'];
 const MAX_RISK_REASONS = 5;
 
 /** The `pattern` of `risk.highPaths` in `kit.config.schema.json`, which a test keeps equal to this one. */
-const RISK_PATH_PATTERN = /^(?!\/|\s|(?:.*\/)?\.\.(?:\/|$)|(?:\.\/*)+$)[^*?\\]*[^*?\\\s]$/;
+const RISK_PATH_PATTERN = /^(?!\/|\s|(?:.*\/)?\.\.(?:\/|$)|(?:\.\/*)+$)[^*?{}\\]*[^*?{}\\\s]$/;
 
 /** A configured path without a leading `./`, a trailing `/` or anything else that means nothing. */
 function cleanPath(value) {
@@ -593,6 +593,7 @@ function changedPaths(fetched) {
   return files.flatMap(f => (f.previousPath ? [f.path, f.previousPath] : [f.path]));
 }
 
+/** The level and reasons of the PR as it is now. Throws, with the reason to show, when it cannot tell. */
 async function assessRisk() {
   const rules = riskRules(kitConfig);
   if (!prNumber) throw new Error(`no PR number in ${build.prUrl}`);
@@ -606,6 +607,7 @@ async function assessRisk() {
   return riskOf(changedPaths(fetched), rules);
 }
 
+/** The line of the run comment, with at most `MAX_RISK_REASONS` reasons. */
 function riskLine({ level, reasons }) {
   const hidden = reasons.length - MAX_RISK_REASONS;
   const shown = reasons.slice(0, MAX_RISK_REASONS).join(', ');
