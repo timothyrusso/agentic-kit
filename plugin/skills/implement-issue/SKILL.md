@@ -104,7 +104,7 @@ entry into a record; the workflow never writes one on its own.
   (history-aware, convergence-checked) → ONE consolidated run comment (posted even on an aborted
   run) → visual summary, and returns `{ prUrl, explored, reviewVerdict, qaVerdict, qaItems,
   qaWebVerdict, qaWebItems, fixAttempts, stuck, result, passed, unchecked, outstanding, suspects,
-  refuted, proposedDecisions, ruleCandidates, proposedPlaces }`.
+  refuted, proposedDecisions, ruleCandidates, proposedPlaces, risk }`.
 - While it runs, do not poll or narrate; report when it completes.
 
 ## Stage 4: Report
@@ -117,6 +117,8 @@ entry into a record; the workflow never writes one on its own.
     nobody tried. Never call it passed or green.
   - `NOT PASSED`: something is wrong; the findings below say what. List `unchecked` too when it has
     entries.
+- Relay the risk level in one line, with its reasons: `Risk: <risk.level> (<risk.reasons>)`. It says
+  where to spend review time and never changes `result`. `not computed` is not low: say why.
 - Relay: the PR URL, review verdict, QA verdicts (with per-criterion `qaItems` and `qaWebItems`),
   fix attempts, and what needs attention:
   - `outstanding`: confirmed findings left after the fix loop. If `stuck` is true, say the loop
