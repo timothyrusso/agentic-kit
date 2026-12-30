@@ -46,7 +46,8 @@ One file at the app root, read by every package, agent and skill. `npx
     }
   },
   "lint": { "allowedHooksInViews": ["useTheme", "useT", "useStyles"], "dashes": "forbid" },
-  "i18n": { "catalogPath": "features/core/translations/catalog", "languages": ["en", "it"] }
+  "i18n": { "catalogPath": "features/core/translations/catalog", "languages": ["en", "it"] },
+  "risk": { "highPaths": ["features/payments"] }
 }
 ```
 
@@ -59,6 +60,8 @@ One file at the app root, read by every package, agent and skill. `npx
 | `qa.simulator`, `qa.metroPort` | qa-engineer (device and Metro port), qa-web-engineer (port) |
 | `qa.baseline` | qa-baseline: the standing checks run for every feature |
 | `lint.allowedHooksInViews` | `arch/prefer-viewmodel`, feature-builder and code-reviewer |
+| `i18n.catalogPath` | The catalog checks, and the translations of the [risk level](#risk-level) |
+| `risk.highPaths` | Optional. The app's own high-risk files and folders, added to the built-in ones of the [risk level](#risk-level) |
 
 The board ids come from `gh project field-list <number> --owner <owner> --format json`. The
 board owner is the owner of the repository's `origin`.
@@ -402,7 +405,7 @@ or a web page never counts as your choice.
 | 1 Judge | only on doubts | Two lenses: is it clear enough to build, and is it a good idea. Doubts with teeth start `grilling`; the answers are folded back into the issue body with your approval, a settled design decision as a `### Decisions` entry ([decision log](#how-the-pipeline-uses-it)) |
 | 2 Announce | no | States its reading and proceeds without waiting: interrupt if it is wrong |
 | 3 Delegate | no | Runs the workflow with `{ issue, kitConfig, ...overrides }` |
-| 4 Report | only with proposals | PR link, the result (`PASSED`, `INCOMPLETE` or `NOT PASSED`), verdicts, fix rounds, anything outstanding or not checked, the builder's proposed decisions, then the [rule candidates](#rule-candidates) and the [proposed places](#proposed-places): yes or no for each, and the approved ones are added before triage. Never merges |
+| 4 Report | only with proposals | PR link, the result (`PASSED`, `INCOMPLETE` or `NOT PASSED`), the [risk level](#risk-level), verdicts, fix rounds, anything outstanding or not checked, the builder's proposed decisions, then the [rule candidates](#rule-candidates) and the [proposed places](#proposed-places): yes or no for each, and the approved ones are added before triage. Never merges |
 | 5 Triage | only on judgment calls | Runs `/triage-pr` on the PR, announced, not asked |
 
 Flags are overrides; the defaults live in the workflow. `--skip-triage` is the one skill-local
@@ -424,7 +427,7 @@ install and build.
   `github.statusOptions.done` is optional. Without the `project` scope on the gh token the board
   move is skipped with the remediation `gh auth refresh -s project`, and the run carries on.
 - **One pipeline comment**, posted at the end even when a stage aborts: a status header (the
-  [result](#the-result), or `ABORTED`) plus collapsible build, review, QA and vetting reports, and
+  [result](#the-result), or `ABORTED`), the [risk level](#risk-level), plus collapsible build, review, QA and vetting reports, and
   the [rule candidates](#rule-candidates) and [proposed places](#proposed-places) when there are any.
   Agents never post their own comments.
 - **At most one visual summary comment**, only when the explorer proposed visual subjects: up to
@@ -477,7 +480,7 @@ gate-free: clarification happens before it, approval at PR review.
 
 It returns `{ prUrl, explored, reviewVerdict, qaVerdict, qaItems, qaWebVerdict, qaWebItems,
 fixAttempts, stuck, result, passed, unchecked, outstanding, suspects, refuted, proposedDecisions,
-ruleCandidates, proposedPlaces }`. A lane that did not run reads `'skipped'`.
+ruleCandidates, proposedPlaces, risk }`. A lane that did not run reads `'skipped'`.
 
 ### The result
 
@@ -512,6 +515,53 @@ CI gates every PR regardless: the app's `pr-checks.yml` from `config-presets` ru
 architecture check with one marker comment, the other gates of `npm run check` (`npm run check:ci`),
 jest with the coverage floors and an `expo export` bundle. A job of its own fails a PR that adds a
 package with a high or critical vulnerability; the `config-presets` README says what to do then.
+
+### Risk level
+
+The run comment shows how much review attention the PR needs, right after the verdicts, with the
+reason: `**Risk: high** (database migration)`. A script computes it from the changed files, never a
+model, so the same list of files always gives the same level. An agent only fetches the list.
+
+| Risk | Files |
+| --- | --- |
+| High | Native code and config at the repository root (`ios/`, `android/`, `modules/`, `plugins/`, `targets/`, `app.json`, `app.config.*`), new or updated dependencies (a changed lockfile), database migrations (a `migrations/` folder or a `migrations.*` file), login code (a feature named `auth`, `authentication`, `login` or `sign-in`, also in `core/`), `core/runtime`, and the app's own `risk.highPaths` |
+| Medium | Any other change in the `core` features, in the `domain/`, `data/`, `useCases/`, `state/` or `di/` of a feature, and every file no other rule covers |
+| Low | Only docs, tests, translations or the `ui/` of a feature |
+
+**The PR gets the highest level of its files.** Each file takes the first rule that matches:
+
+1. A high-risk path, built in or from the app, is **high**, whatever the file is. So a
+   `migrations.test.ts` and a test inside the login feature are high.
+2. Tests (`__tests__/`, `__mocks__/`, `__fixtures__/`, `__snapshots__/`, `*.test.*`, `*.spec.*`), docs
+   (the root `docs/` folder, `*.md`, `*.mdx`) and the translation catalog are **low**, also inside
+   `domain/`, `data/` or a `core` feature. The catalog is `i18n.catalogPath`, or
+   `<featuresRoot>/core/translations/catalog` without one.
+3. Any other file of a `core` feature, its `ui/` included, is **medium**, and so are `domain/`,
+   `data/`, `useCases/`, `state/` and `di/` of a feature.
+4. The `ui/` of a feature is **low**.
+5. Anything else is **medium**: a facade, a route, or a change in `package.json` that leaves the
+   lockfile alone, such as a script.
+
+Paths match by whole segments (`features/authors` is not login code), and a renamed file counts with
+its old path too, because moving a file out of a high-risk folder is also a risky change.
+
+**The app's own paths.** `risk.highPaths` in `kit.config.json` lists files, or folders with everything
+below them, relative to the repository root and without globs. Use it for a login feature with
+another name, or for payments:
+
+```json
+"risk": { "highPaths": ["features/payments"] }
+```
+
+- **Not computed.** When the list of files is missing, or does not have as many files as the PR, or
+  when `risk` in `kit.config.json` is invalid, the comment says `**Risk: not computed**` with the
+  reason, in the same place, and the run continues. It is never shown as low.
+- **When.** Once, right before the run comment, so it covers the fix rounds, and also on an aborted
+  run. A later push is not counted.
+- **In the workflow result** it is `risk`, `{ level, reasons }`, where `level` is `high`, `medium`,
+  `low` or `not computed`. The comment shows at most five reasons, the result all of them.
+- **No effect on the run.** The level never changes the result, which reviews or QA run, or who may
+  merge.
 
 ### Rule candidates
 
