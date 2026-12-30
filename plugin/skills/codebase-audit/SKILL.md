@@ -132,8 +132,11 @@ candidate needs them. If you opened fewer files than planned, say so.
    behaviour, (3) something that will mislead agents or people, (4) clean-up. A vulnerable package that
    does not ship is a (4). Within a level, the one that is worse or reaches more comes first.
 2. **Verify** from the top, as `${CLAUDE_PLUGIN_ROOT}/agents/finding-vetter.md` does under "Process":
-   open the file and its callers, and try to refute the claim. One difference: **drop** what you cannot
-   confirm. Join candidates with the same cause into one.
+   open the file and its callers, and try to refute the claim. Join candidates with the same cause into
+   one. That process is written for a PR, so two things differ here:
+   - The audit judges the code as it is, not a change. There is no diff to read, and "pre-existing" or
+     "already on `main`" **never refutes** a candidate.
+   - **Drop** what you cannot confirm, where the vetter would keep it.
 3. **Stop at five** confirmed findings. Fewer, or none, is a good answer: never fill up to five. Count
    the candidates that are left, by check, and how many of those you did not verify.
 4. **Place** the issue: this project, or the **kit's own repository** for a missing lint rule or for
