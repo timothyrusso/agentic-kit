@@ -162,6 +162,23 @@
           "uniqueItems": true
         }
       }
+    },
+    "risk": {
+      "description": "The risk level the pipeline shows for a pull request.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "highPaths": {
+          "description": "Extra high-risk paths, added to the built-in ones. Each is relative to the repository root and names a file, or a folder with everything below it. No globs, no absolute path and no '..'.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?!/|\\s|(?:.*/)?\\.\\.(?:/|$)|(?:\\./*)+$)[^*?{}\\\\]*[^*?{}\\\\\\s]$"
+          },
+          "uniqueItems": true,
+          "default": []
+        }
+      }
     }
   }
 }

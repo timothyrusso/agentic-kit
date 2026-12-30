@@ -46,6 +46,8 @@ plugin or the app. Skills are invoked as
    code review in parallel with device and web QA, one vetter per blocking finding, a bounded fix
    loop, one consolidated run comment, and a visual summary of the QA screenshots. The run ends as
    `PASSED`, `INCOMPLETE` (nothing wrong found, but something was not checked) or `NOT PASSED`.
+   The run comment also shows a risk level, computed from the changed files, that says where to spend
+   review time and changes nothing else.
    Then it runs `/triage-pr` on the bot reviews. When the app has `docs/adr/`, the
    builder writes one record per `### Decisions` entry and only proposes the decisions it made on
    its own: they come back as `proposedDecisions`, under "Needs attention" in the run comment, for
@@ -68,6 +70,7 @@ plugin or the app. Skills are invoked as
 | `qa.simulator`, `qa.metroPort` | qa-engineer (device choice, Metro port), qa-web-engineer (port) |
 | `qa.baseline` | qa-baseline: `setup`, `launch`, `firstScreens`, `navigation` |
 | `lint.allowedHooksInViews` | feature-builder and code-reviewer (the ViewModel contract) |
+| `risk.highPaths`, `i18n.catalogPath` | the risk level in the run comment: the app's own high-risk paths, and its translations |
 
 The board owner is the owner of the repository (`origin`), since the schema holds the project
 number and ids but no owner.

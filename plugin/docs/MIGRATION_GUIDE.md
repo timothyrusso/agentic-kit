@@ -49,6 +49,10 @@ Fill in what `init` could not guess:
 - `lint`: `allowedHooksInViews` (theme, translation, styles, haptics, Reanimated), `dashes`,
   `layoutTokens` if the app has a spacing scale with one gutter token, `singleSpinner`.
 - `i18n`: the catalog folder and the languages, if the app has a catalog.
+- `risk`: optional, `highPaths` with the app's own high-risk files and folders, for example a login
+  feature with an unusual name (see [Risk level](AGENTIC_WORKFLOW.md#risk-level)). An app already on
+  the kit adds it only after bumping the `@timothyrusso/*` packages: the schema of an older version
+  rejects unknown fields, so `npm run check` would fail.
 
 Write the app's `docs/ARCHITECTURE.md` with its deltas from the kit (the tier table, anything
 the app does differently), and rewrite `CLAUDE.md` to point at the kit docs, keep the app's own

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-import { pipelineMeta, runPipeline } from './pipelineHarness.mjs';
+import { pipelineMeta, pipelineSource, runPipeline } from './pipelineHarness.mjs';
 
 const kitConfig = {
   projectName: 'Acme Shop',
@@ -60,8 +60,8 @@ describe('implement-issue-pipeline: args', () => {
 describe('implement-issue-pipeline: stages', () => {
   it('reaches the build stage with qa: false and runs no QA agent', async () => {
     const { result, calls, phases } = await runPipeline({ issue: 42, kitConfig, qa: false });
-    expect(phases).toEqual(['Explore', 'Build', 'Wire PR', 'Report']);
-    expect(keys(calls)).toEqual(['explorer', 'feature-builder', 'wire', 'code-reviewer', 'report']);
+    expect(phases).toEqual(['Explore', 'Build', 'Wire PR', 'Risk', 'Report']);
+    expect(keys(calls)).toEqual(['explorer', 'feature-builder', 'wire', 'code-reviewer', 'risk', 'report']);
     const build = calls.find(call => call.key === 'feature-builder');
     expect(build.prompt).toContain('Implement GitHub issue #42 for Acme Shop');
     expect(build.prompt).toContain('npm run check');
@@ -1291,5 +1291,293 @@ describe('implement-issue-pipeline: proposed places', () => {
       enum: ['decision record', 'lint rule', 'unit test', 'end-to-end test', 'lesson'],
     });
     expect(options.schema.required).toEqual(['verdict', 'reason']);
+  });
+});
+
+describe('implement-issue-pipeline: risk', () => {
+  const PR_URL = 'https://github.com/acme/app/pull/12';
+  const filesOf = (...files) => ({
+    changedFiles: files.length,
+    files: files.map(file => (typeof file === 'string' ? { path: file, previousPath: '' } : file)),
+  });
+  const runRisk = (files, { config = {}, args = {}, ...overrides } = {}) =>
+    runPipeline(
+      { issue: 8, kitConfig: { ...kitConfig, ...config }, maxFix: 0, ...args },
+      { risk: files, ...overrides },
+    );
+  const riskOf = async (paths, config) => (await runRisk(filesOf(...paths), { config })).result.risk;
+  const riskLineOf = calls => commentOf(calls).match(/^\*\*Risk: .*$/m)?.[0];
+
+  it('shows the level and its reason right after the verdict line', async () => {
+    const { result, calls } = await runRisk(filesOf('features/core/sqlite/data/migrations.ts', 'package-lock.json'));
+    expect(commentOf(calls)).toMatch(
+      /fix round\(s\)\*\*\n\n\*\*Risk: high\*\* \(database migration, new or updated dependencies\)\n/,
+    );
+    expect(result.risk).toEqual({ level: 'high', reasons: ['database migration', 'new or updated dependencies'] });
+  });
+
+  it.each([
+    ['ios/Podfile', 'native code or config'],
+    ['android/app/build.gradle', 'native code or config'],
+    ['modules/scanner/index.ts', 'native code or config'],
+    ['plugins/withScanner.js', 'native code or config'],
+    ['targets/widget/index.swift', 'native code or config'],
+    ['app.json', 'native code or config'],
+    ['app.config.ts', 'native code or config'],
+    ['package-lock.json', 'new or updated dependencies'],
+    ['npm-shrinkwrap.json', 'new or updated dependencies'],
+    ['yarn.lock', 'new or updated dependencies'],
+    ['packages/one/pnpm-lock.yaml', 'new or updated dependencies'],
+    ['bun.lock', 'new or updated dependencies'],
+    ['bun.lockb', 'new or updated dependencies'],
+    ['features/core/sqlite/data/migrations.ts', 'database migration'],
+    ['db/migrations/0001.sql', 'database migration'],
+    ['features/core/sqlite/data/__tests__/migrations.test.ts', 'database migration'],
+    ['features/core/runtime/runtime.ts', '`core/runtime`'],
+    ['features/auth/ui/LoginPage.tsx', 'login code'],
+    ['features/login/index.ts', 'login code'],
+    ['features/core/authentication/di/layer.ts', 'login code'],
+    ['features/sign-in/domain/__tests__/rules.test.ts', 'login code'],
+  ])('rates %s high: %s', async (path, reason) => {
+    expect(await riskOf([path])).toEqual({ level: 'high', reasons: [reason] });
+  });
+
+  it.each([
+    ['features/items/domain/entities/Item.ts', 'feature logic or data'],
+    ['features/items/data/dtos/ItemRow.ts', 'feature logic or data'],
+    ['features/items/useCases/addItem.ts', 'feature logic or data'],
+    ['features/items/state/itemDraftStore.ts', 'feature logic or data'],
+    ['features/items/di/layer.ts', 'feature logic or data'],
+    ['features/core/error/appError.ts', '`core` features'],
+    ['features/core/profile/ui/Avatar.tsx', '`core` features'],
+    ['features/core/translations/hooks/useT.ts', '`core` features'],
+  ])('rates %s medium: %s', async (path, reason) => {
+    expect(await riskOf([path])).toEqual({ level: 'medium', reasons: [reason] });
+  });
+
+  it.each([
+    ['features/items/useCases/__tests__/items.test.ts', 'only tests'],
+    ['features/core/error/mapper.spec.ts', 'only tests'],
+    ['features/items/ui/__snapshots__/row.snap', 'only tests'],
+    ['docs/images/flow.png', 'only docs'],
+    ['docs/ios/guide.md', 'only docs'],
+    ['features/core/README.md', 'only docs'],
+    ['features/core/translations/catalog/en.ts', 'only translations'],
+    ['features/items/ui/ItemRow.tsx', 'only UI files'],
+  ])('rates %s low: %s', async (path, reason) => {
+    expect(await riskOf([path])).toEqual({ level: 'low', reasons: [reason] });
+  });
+
+  it.each([
+    'eas.json',
+    'package.json',
+    'app/index.tsx',
+    'app/docs/index.tsx',
+    'features/items/facades/useItems.ts',
+    'features/authors/index.ts',
+    'features/items/ios/helper.ts',
+    'features/items/app.json',
+    'components/ui/Row.tsx',
+    'src/immigrations.ts',
+  ])('rates %s medium, because no other rule covers it', async path => {
+    expect(await riskOf([path])).toEqual({ level: 'medium', reasons: ['files no other rule covers'] });
+  });
+
+  it('gives a low PR all its kinds of files as the reason', async () => {
+    const paths = ['features/items/ui/ItemRow.tsx', 'README.md', 'features/items/domain/item.test.ts'];
+    expect(await riskOf(paths)).toEqual({ level: 'low', reasons: ['only tests, docs and UI files'] });
+  });
+
+  it('gives a mixed PR the highest level, with the reasons of that level only', async () => {
+    const paths = ['README.md', 'features/items/domain/entities/Item.ts'];
+    expect(await riskOf(paths)).toEqual({ level: 'medium', reasons: ['feature logic or data'] });
+    expect(await riskOf([...paths, 'app.json'])).toEqual({ level: 'high', reasons: ['native code or config'] });
+  });
+
+  it('does not depend on the order of the files', async () => {
+    const paths = [
+      'yarn.lock',
+      'features/auth/index.ts',
+      'ios/Podfile',
+      'features/items/di/layer.ts',
+      'db/migrations/1.sql',
+    ];
+    const expected = await riskOf(paths);
+    expect(expected.reasons).toEqual([
+      'native code or config',
+      'database migration',
+      'new or updated dependencies',
+      'login code',
+    ]);
+    expect(await riskOf([...paths].reverse())).toEqual(expected);
+    expect(await riskOf([...paths.slice(2), ...paths.slice(0, 2)])).toEqual(expected);
+  });
+
+  it('follows src/features', async () => {
+    const config = { featuresRoot: 'src/features' };
+    expect((await riskOf(['src/features/auth/index.ts'], config)).reasons).toEqual(['login code']);
+    expect((await riskOf(['src/features/core/runtime/index.ts'], config)).reasons).toEqual(['`core/runtime`']);
+    expect((await riskOf(['src/features/items/ui/Row.tsx'], config)).level).toBe('low');
+    expect((await riskOf(['src/features/core/translations/catalog/en.ts'], config)).level).toBe('low');
+    expect((await riskOf(['features/auth/index.ts'], config)).level).toBe('medium');
+  });
+
+  it('defaults to features when the config has no featuresRoot', async () => {
+    expect((await riskOf(['features/auth/index.ts'], { featuresRoot: undefined })).level).toBe('high');
+  });
+
+  it('takes the translations from i18n.catalogPath', async () => {
+    const config = { i18n: { catalogPath: './locales/', languages: ['en'] } };
+    expect(await riskOf(['locales/en.json'], config)).toEqual({ level: 'low', reasons: ['only translations'] });
+    expect((await riskOf(['features/core/translations/catalog/en.ts'], config)).level).toBe('medium');
+  });
+
+  it('does not take the whole repository for a catalog', async () => {
+    expect((await riskOf(['eas.json'], { i18n: { catalogPath: './', languages: ['en'] } })).level).toBe('medium');
+  });
+
+  describe('with the extra paths of the app', () => {
+    const risk = { highPaths: ['./features/payments/', 'app/(checkout)/[id].tsx'] };
+
+    it.each([
+      ['features/payments/ui/PayButton.tsx', '`features/payments`'],
+      ['features/payments/domain/__tests__/rules.test.ts', '`features/payments`'],
+      ['app/(checkout)/[id].tsx', '`app/(checkout)/[id].tsx`'],
+    ])('rates %s high and shows the configured path', async (path, reason) => {
+      expect(await riskOf([path], { risk })).toEqual({ level: 'high', reasons: [reason] });
+    });
+
+    it('matches whole path segments only', async () => {
+      expect((await riskOf(['features/payments-history/ui/Row.tsx'], { risk })).level).toBe('low');
+    });
+
+    it('keeps the built-in paths, whose reasons come first', async () => {
+      const paths = ['features/payments/data/migrations.ts'];
+      expect((await riskOf(paths, { risk })).reasons).toEqual(['database migration', '`features/payments`']);
+    });
+
+    it('shortens a long list of reasons in the comment, not in the result', async () => {
+      const highPaths = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+      const { result, calls } = await runRisk(filesOf(...highPaths.map(path => `${path}/x.ts`)), {
+        config: { risk: { highPaths } },
+      });
+      expect(riskLineOf(calls)).toBe('**Risk: high** (`a`, `b`, `c`, `d`, `e` and 2 more)');
+      expect(result.risk.reasons).toHaveLength(7);
+    });
+
+    it.each([
+      ['no object', 'features/payments'],
+      ['null', null],
+      ['a list', ['features/payments']],
+      ['an unknown field', { highPath: ['features/payments'] }],
+      ['highPaths that is no list', { highPaths: 'features/payments' }],
+      ['an entry that is no string', { highPaths: [3] }],
+      ['an empty entry', { highPaths: [''] }],
+      ['the whole repository', { highPaths: ['./'] }],
+      ['a glob', { highPaths: ['features/*'] }],
+      ['a brace glob', { highPaths: ['features/{auth,payments}'] }],
+      ['an absolute path', { highPaths: ['/features/payments'] }],
+      ['a path outside the repository', { highPaths: ['features/../../other'] }],
+    ])('computes no level for a setting with %s, and still runs', async (_case, invalid) => {
+      const { result } = await runRisk(filesOf('README.md'), { config: { risk: invalid } });
+      expect(result).toMatchObject({ prUrl: PR_URL, risk: { level: 'not computed' } });
+      expect(result.risk.reasons[0]).toContain('in kit.config.json');
+    });
+
+    it('checks a path with the pattern of the schema', () => {
+      const schema = JSON.parse(readFileSync(new URL('../../schema/kit.config.schema.json', import.meta.url), 'utf8'));
+      const { pattern } = schema.properties.risk.properties.highPaths.items;
+      const [, inScript] = pipelineSource().match(/^const RISK_PATH_PATTERN = (.+);$/m);
+      expect(inScript).toBe(String(new RegExp(pattern)));
+    });
+  });
+
+  it('counts the old path of a renamed file, but only one file', async () => {
+    const moved = { path: 'features/items/ui/Button.tsx', previousPath: 'features/auth/ui/Button.tsx' };
+    expect((await runRisk({ changedFiles: 1, files: [moved] })).result.risk).toEqual({
+      level: 'high',
+      reasons: ['login code'],
+    });
+  });
+
+  it.each([
+    [
+      'fewer files than the PR has',
+      { changedFiles: 3, files: [{ path: 'README.md' }] },
+      '1 changed file(s), but the PR has 3',
+    ],
+    [
+      'a repeated file in place of a missing one',
+      { changedFiles: 2, files: [{ path: 'README.md' }, { path: 'README.md' }] },
+      '1 changed file(s), but the PR has 2',
+    ],
+    ['more files than the PR has', { changedFiles: 1, files: [{ path: 'a.md' }, { path: 'b.md' }] }, 'the PR has 1'],
+    ['an empty list', { changedFiles: 0, files: [] }, 'is empty'],
+    ['an entry without a path', { changedFiles: 1, files: [{ path: '' }] }, 'without a path'],
+    ['no answer', () => null, 'could not be fetched'],
+    [
+      'a crash',
+      () => {
+        throw new Error('agent crashed');
+      },
+      'agent crashed',
+    ],
+  ])('says the level is not computed after %s, and carries on', async (_case, response, why) => {
+    const { result, calls, logs } = await runRisk(response);
+    expect(result).toMatchObject({ result: 'PASSED', passed: true, unchecked: [], risk: { level: 'not computed' } });
+    expect(riskLineOf(calls)).toMatch(/^\*\*Risk: not computed\*\* \(.+\)$/);
+    expect(riskLineOf(calls)).toContain(why);
+    expect(logs).toContainEqual(expect.stringMatching(/^Risk level not computed/));
+  });
+
+  it('says the level is not computed when the PR url has no number', async () => {
+    const { result, calls } = await runRisk(filesOf('README.md'), {
+      'feature-builder': { prUrl: 'https://github.com/acme/app', summary: 'built', report: 'build report' },
+    });
+    expect(result.risk.level).toBe('not computed');
+    expect(riskLineOf(calls)).toContain('no PR number in https://github.com/acme/app');
+    expect(keys(calls)).not.toContain('risk');
+  });
+
+  it('shows the level of an aborted run in its comment', async () => {
+    const comments = [];
+    await expect(
+      runRisk(filesOf('app.json'), {
+        'code-reviewer': null,
+        report: prompt => {
+          comments.push(prompt);
+          return 'posted';
+        },
+      }),
+    ).rejects.toThrow('code-reviewer returned no result');
+    expect(comments[0]).toContain('ABORTED at verify');
+    expect(comments[0]).toContain('**Risk: high** (native code or config)');
+  });
+
+  it('reads the files once, after the fix rounds', async () => {
+    const { calls } = await runRisk(filesOf('README.md'), {
+      args: { maxFix: 1 },
+      'code-reviewer': (_prompt, count) => (count === 1 ? aReview(finding) : aReview()),
+    });
+    expect(keys(calls).filter(key => key === 'risk')).toHaveLength(1);
+    expect(keys(calls).slice(-2)).toEqual(['risk', 'report']);
+  });
+
+  it('leaves the result, the reviews and the QA alone, whatever the level', async () => {
+    const lists = [filesOf('README.md'), filesOf('eas.json'), filesOf('app.json'), () => null];
+    const runs = await Promise.all(lists.map(files => runRisk(files)));
+    expect(runs.map(({ result }) => result.risk.level)).toEqual(['low', 'medium', 'high', 'not computed']);
+    const rest = runs.map(({ result: { risk: _risk, ...result }, calls }) => ({ result, agents: keys(calls) }));
+    expect(rest).toEqual(rest.map(() => rest[0]));
+  });
+
+  it('asks the agent for the list only, never for an opinion', async () => {
+    const { calls } = await runRisk(filesOf('README.md'));
+    const { prompt, options } = calls.find(call => call.key === 'risk');
+    expect(prompt).toContain("gh api 'repos/{owner}/{repo}/pulls/12' --jq .changed_files");
+    expect(prompt).toContain("gh api --paginate 'repos/{owner}/{repo}/pulls/12/files?per_page=100'");
+    expect(prompt).toContain('.previous_filename');
+    expect(`${prompt} ${JSON.stringify(options.schema)}`).not.toMatch(/risk|level|danger|severity/i);
+    expect(options).toMatchObject({ agentType: 'general-purpose', effort: 'low' });
   });
 });
