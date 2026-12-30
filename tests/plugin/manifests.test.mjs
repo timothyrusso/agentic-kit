@@ -53,6 +53,7 @@ describe('plugin manifests', () => {
     expect(skills.sort()).toEqual([
       'agent-device',
       'agent-device-configuration',
+      'codebase-audit',
       'docs-audit',
       'dogfood',
       'grill-deck',
@@ -94,6 +95,7 @@ describe('plugin manifests', () => {
       'plugin/skills/implement-issue/SKILL.md',
       'plugin/skills/qa-baseline/SKILL.md',
       'plugin/skills/docs-audit/SKILL.md',
+      'plugin/skills/codebase-audit/SKILL.md',
     ];
     for (const path of readers) expect(read(path)).toContain('kit.config.json');
   });
@@ -122,6 +124,30 @@ describe('plugin manifests', () => {
       match => match[1],
     );
     expect(rows).toEqual(places);
+  });
+
+  it('blocks the file-writing tools while codebase-audit runs, and lets an agent start it', () => {
+    const meta = frontmatter('plugin/skills/codebase-audit/SKILL.md');
+    expect(meta['disallowed-tools'].split(', ')).toEqual(['Write', 'Edit', 'NotebookEdit']);
+    expect(meta['disable-model-invocation']).toBeUndefined();
+  });
+
+  it('points codebase-audit only at skills and files the plugin ships', () => {
+    const body = read('plugin/skills/codebase-audit/SKILL.md');
+    const called = [...body.matchAll(/"agentic-kit:([a-z-]+)"/g)].map(match => match[1]);
+    expect(called).toEqual(['docs-audit']);
+    expect(skills).toContain('docs-audit');
+    const files = [...body.matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([\w./-]+)/g)].map(match => match[1]);
+    expect(files).toContain('agents/code-reviewer.md');
+    for (const file of files)
+      expect({ file, ships: existsSync(new URL(`plugin/${file}`, root)) }).toEqual({ file, ships: true });
+  });
+
+  it('points codebase-audit at sections that exist in the files it reads', () => {
+    const headings = path => [...read(path).matchAll(/^#{2,3} (.+)$/gm)].map(match => match[1]);
+    expect(headings('plugin/docs/AGENTIC_WORKFLOW.md')).toEqual(expect.arrayContaining(['Lessons', 'Risk level']));
+    expect(headings('plugin/agents/code-reviewer.md')).toEqual(expect.arrayContaining(['Run start', 'What to review']));
+    expect(headings('plugin/agents/finding-vetter.md')).toContain('Process');
   });
 
   it('has the Feature template headings the agents parse', () => {
