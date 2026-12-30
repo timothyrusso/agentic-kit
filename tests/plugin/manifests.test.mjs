@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import { pipelineSource } from './pipelineHarness.mjs';
@@ -148,6 +149,27 @@ describe('plugin manifests', () => {
     expect(headings('plugin/docs/AGENTIC_WORKFLOW.md')).toEqual(expect.arrayContaining(['Lessons', 'Risk level']));
     expect(headings('plugin/agents/code-reviewer.md')).toEqual(expect.arrayContaining(['Run start', 'What to review']));
     expect(headings('plugin/agents/finding-vetter.md')).toContain('Process');
+  });
+
+  it.each([1, 100, 180, 181, 467, 678, 2000])('lets codebase-audit reach all of %i files in one round', count => {
+    const block = read('plugin/skills/codebase-audit/SKILL.md').match(/^ +N=<number of files>;[^`]+/m)[0];
+    const script = block.replace('<number of files>', String(count));
+    const round = Math.ceil(count / 180) * 12;
+    const months = Array.from(
+      { length: round },
+      (_, index) => `${2026 + Math.floor(index / 12)} * 12 + ${(index % 12) + 1}`,
+    );
+    const fakeDate = 'date() { echo "$MONTH"; }';
+    const runs = months.map(month => `MONTH='${month}'\n${script}`).join('\n');
+    const starts = execFileSync('bash', ['-c', `${fakeDate}\n${runs}`], { encoding: 'utf8' })
+      .trim()
+      .split('\n');
+    const smallestBudget = 15;
+    const reached = new Set(
+      starts.flatMap(start => Array.from({ length: smallestBudget }, (_, index) => (Number(start) + index) % count)),
+    );
+    expect(starts).toHaveLength(round);
+    expect(reached.size).toBe(count);
   });
 
   it('has the Feature template headings the agents parse', () => {

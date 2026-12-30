@@ -110,9 +110,18 @@ source files** in this order. A project with fewer is read whole.
    with the project's `risk.highPaths`. At most half of the 60.
 2. The source files that change most and still exist, at most 15:
    `git log --since='6 months ago' --format= --name-only | sort | uniq -c | sort -rn`.
-3. Older code, with the rest: whole features in alphabetical order (without features, the folders that
-   hold the code). Start at number (month number modulo how many there are), counted from 0, and go
-   round, so that each monthly run reads other ones.
+3. The rest of the budget, at least 15 files, goes round the whole project, another part each month.
+   List **all** its source files, also the ones from steps 1 and 2 but no tests or generated files,
+   sorted by path with `LC_ALL=C sort`. With `N` files in that list, this prints where to start,
+   counted from 0:
+
+   ```bash
+   N=<number of files>; P=$(( (N + 179) / 180 * 12 ))
+   echo $(( ($(date '+%Y * 12 + %-m')) % P * N / P ))
+   ```
+
+   Read on from there until the budget is used, skip what you already opened, and after the last file
+   go on with the first. `P` is how many monthly runs one full round takes: 12 per 180 files, rounded up.
 
 When git has no history to ask, step 2 falls away. Read the tests of a file only when a rule or a
 candidate needs them. If you opened fewer files than planned, say so.
