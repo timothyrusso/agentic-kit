@@ -44,6 +44,7 @@ export interface KitConfig {
     catalogPath: string;
     languages: string[];
   };
+  risk?: { highPaths: string[] };
 }
 
 /** Thrown when `kit.config.json` is missing, unreadable or fails the schema. */

@@ -32,6 +32,7 @@ const full = {
     singleSpinner: true,
   },
   i18n: { catalogPath: 'src/i18n', languages: ['en', 'it'] },
+  risk: { highPaths: ['src/features/payments', './src/app/(checkout)/[id].tsx', 'legacy/'] },
 };
 
 function messageOf(run: () => unknown): string {
@@ -86,6 +87,30 @@ describe('parseKitConfig', () => {
     expect(message).toContain('"featuresRoot" must be one of: features, src/features');
     expect(message).toContain('"lint.dashes" must be one of: forbid, allow');
     expect(message).toContain('unknown field "lint.extra"');
+  });
+
+  it('gives an empty risk section no extra high-risk path', () => {
+    expect(parseKitConfig({ projectName: 'acme', risk: {} }).risk).toEqual({ highPaths: [] });
+  });
+
+  it('rejects an unknown field in the risk section', () => {
+    const risk = { highPaths: [], lowPaths: ['docs'] };
+    expect(messageOf(() => parseKitConfig({ ...full, risk }))).toContain('unknown field "risk.lowPaths"');
+  });
+
+  it.each([
+    '',
+    ' ',
+    '.',
+    './',
+    '/features/payments',
+    '../payments',
+    'a/../b',
+    'features/*',
+    'a\\b',
+    'features/payments ',
+  ])('rejects %j as a high-risk path', path => {
+    expect(messageOf(() => parseKitConfig({ ...full, risk: { highPaths: [path] } }))).toContain('"risk.highPaths.0"');
   });
 
   it('rejects a value that is not an object', () => {
