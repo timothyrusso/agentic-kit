@@ -18,7 +18,8 @@ npm run check
 `init` writes `kit.config.json`, `biome.json`, `commitlint.config.cjs`, `lefthook.yml`,
 `eslint.config.mjs` (the kit's recommended config), `.dependency-cruiser.mjs` (the generated
 architecture rules), `jest.config.cjs` (jest-expo), `.github/workflows/pr-checks.yml`, the
-Feature issue template, the empty decision log index `docs/adr/README.md`, `.nvmrc`, the tsconfig preset with the `@/*` alias, and
+Feature issue template, the empty indexes of the decision log and the lessons log
+(`docs/adr/README.md` and `docs/lessons/README.md`), `.nvmrc`, the tsconfig preset with the `@/*` alias, and
 `.claude/settings.json` with the plugin marketplace. It adds the `check` script and installs the
 tools and git hooks. It never overwrites a file without `--force`; a rival config it finds (an
 existing `eslint.config.js`, say) is kept and reported, and you merge by hand.
@@ -97,6 +98,22 @@ it in one change, after bumping the `@timothyrusso/*` packages:
 3. `npm run check`.
 
 Decisions taken before the log existed are not backfilled.
+
+### Adding the lessons log to an app already on the kit
+
+An app that ran `init` before the kit had a [lessons log](AGENTIC_WORKFLOW.md#lessons) adopts it in one
+change, after bumping the `@timothyrusso/*` packages. Until then its runs work as before, and a
+proposed lesson says that there is no log.
+
+1. Re-run `npx config-presets init --yes`. It writes `docs/lessons/README.md` with no lesson and adds
+   the `check:lessons` script (`config-presets check-lessons`). Files the app already has are kept. By
+   hand: copy `node_modules/@timothyrusso/config-presets/templates/lessons-index.template.md` to
+   `docs/lessons/README.md` and add the script.
+2. Append `&& npm run check:lessons` to `check:ci` by hand, since `init` keeps an existing one, and
+   make sure `check` runs `check:ci` (see [below](#re-syncing-the-ci-and-lefthook-presets)).
+3. `npm run check`.
+
+Mistakes made before the log existed are not backfilled.
 
 ### Re-syncing the CI and lefthook presets
 
@@ -225,7 +242,7 @@ After every child:
 
 - `npm run check`: Biome, ESLint with the kit plugin, `tsc --noEmit`, jest, the text check, the
   architecture check (dependency-cruiser with the generated rules), the i18n and hooks checks, the
-  decision log check.
+  decision log and lessons log checks.
 - `npx expo export --platform ios`: the bundle still builds.
 - The child's acceptance criteria.
 

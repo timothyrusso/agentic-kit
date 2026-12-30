@@ -233,6 +233,7 @@ export async function init(options: InitOptions): Promise<number> {
     { to: '.github/ISSUE_TEMPLATE/feature.yml', content: template('github/ISSUE_TEMPLATE/feature.yml') },
     { to: '.github/ISSUE_TEMPLATE/config.yml', content: template('github/ISSUE_TEMPLATE/config.yml') },
     { to: 'docs/adr/README.md', content: template('templates/adr-index.template.md') },
+    { to: 'docs/lessons/README.md', content: template('templates/lessons-index.template.md') },
     { to: '.nvmrc', content: () => '22\n' },
   ];
 

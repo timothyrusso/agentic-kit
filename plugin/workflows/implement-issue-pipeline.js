@@ -3,7 +3,7 @@ export const meta = {
   description:
     'The issue implementation pipeline (single encoding): explore, build, wire PR, review with runtime QA in parallel, finding vetting, bounded auto-fix, one consolidated run comment, visual summary. Every app-specific value comes from kit.config.json. Gate-free: any clarify or grill conversation happens in the /implement-issue skill BEFORE this launches; approval happens at PR review.',
   whenToUse:
-    'Launched by the /implement-issue skill after its interactive judgment, or invoked directly (headless or batch) on a crisp, pre-approved issue. Args: { issue, kitConfig?, explore?, review?, qa?, qaTargets?, worktree?, maxFix?, clarifications?, explorerReport? }. Returns `result` (PASSED, INCOMPLETE or NOT PASSED; `passed` is true only for PASSED), `unchecked` (what was not checked and why), proposedDecisions (decisions the builder made on its own) for a human yes or no, and ruleCandidates (confirmed findings a linter could have caught).',
+    'Launched by the /implement-issue skill after its interactive judgment, or invoked directly (headless or batch) on a crisp, pre-approved issue. Args: { issue, kitConfig?, explore?, review?, qa?, qaTargets?, worktree?, maxFix?, clarifications?, explorerReport? }. Returns `result` (PASSED, INCOMPLETE or NOT PASSED; `passed` is true only for PASSED), `unchecked` (what was not checked and why), proposedDecisions (decisions the builder made on its own) for a human yes or no, ruleCandidates (confirmed findings a linter could have caught) and proposedPlaces (where every other confirmed finding should be kept). It only proposes: nothing from the last two lists is written.',
   phases: [
     { title: 'Config', detail: 'read kit.config.json when the caller did not pass kitConfig' },
     { title: 'Explore', detail: 'explorer maps the issue onto the architecture (default on)' },
@@ -12,7 +12,7 @@ export const meta = {
     { title: 'Review', detail: 'code-reviewer checks the diff against the rules (parallel with QA)' },
     { title: 'QA', detail: 'qa-engineer drives the app on a device, only when the issue has a mobile surface' },
     { title: 'Web QA', detail: 'qa-web-engineer drives Chromium, only when the issue has a web surface' },
-    { title: 'Vet', detail: 'one skeptic per blocking finding tries to refute it before it can trigger a fix, and says whether a linter could have caught it' },
+    { title: 'Vet', detail: 'one skeptic per blocking finding tries to refute it before it can trigger a fix, and proposes the one place that keeps a confirmed one from coming back' },
     { title: 'Fix', detail: 'feature-builder addresses confirmed findings (history-aware, stops early if stuck)' },
     { title: 'Report', detail: 'post the ONE consolidated run comment (best-effort, even on abort)' },
     {
@@ -225,6 +225,9 @@ const QA_SCHEMA = {
   required: ['items', 'baseline', 'blockingFindings', 'report'],
 };
 
+/** Where a confirmed mistake can be kept: the first one that fits, so an earlier place is a stronger one. */
+const PLACES = ['decision record', 'lint rule', 'unit test', 'end-to-end test', 'lesson'];
+
 const VET_SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -235,6 +238,9 @@ const VET_SCHEMA = {
     lintable: { enum: ['yes', 'no', 'unsure'] },
     file: { type: 'string' },
     line: { type: 'integer' },
+    place: { enum: PLACES },
+    lesson: { type: 'string' },
+    lessonsLog: { type: 'boolean' },
   },
   required: ['verdict', 'reason'],
 };
@@ -278,12 +284,12 @@ function collectProposals(result) {
 }
 
 /**
- * RULE CANDIDATES: confirmed findings that a lint rule could have caught, from every vetting round,
- * so one that a fix round cleared is still listed. They are only relayed, and never affect the
- * result or which findings are blocking.
+ * PLACEMENTS: every confirmed finding of every vetting round with the one place that would keep it
+ * from coming back, so one that a fix round cleared is still listed. The lint rules are returned as
+ * `ruleCandidates`, the rest as `proposedPlaces`. They are only relayed: nothing is written, and they
+ * never affect the result or which findings are blocking.
  */
-const ruleCandidates = [];
-const ruleCandidateKeys = new Set();
+const placements = [];
 
 /**
  * The vetter's lint fields with their defaults. A category is a slug whatever its spelling, so one
@@ -304,35 +310,161 @@ function lintFields(v) {
 }
 
 /**
- * What makes a finding of a later round the same candidate. A label, a QA item id or a baseline
- * check name says where the finding was seen, not what is wrong, so there the category and the file
- * are part of it. Otherwise it is the text without its line numbers, which move with every fix.
+ * The one place of a confirmed finding, whatever the vetter left out or contradicted. A design choice
+ * wins, then `lintable`, which alone decides about a lint rule. Without a clear answer it is a lesson
+ * marked as a fallback, because a human decides on it. `lesson` is the existing lesson it repeats.
  */
-function candidateKey(f) {
-  const id = f.label ? `${f.source}:${f.label}` : findingKey(f);
-  const text = `${f.source}:${normalizeText(f.text)}`;
-  return id === text ? text.replace(/(\.[a-z]+):\d+(?:[-:]\d+)*/g, '$1') : [id, f.category, f.file].join(':');
+function placeFields(v) {
+  const { place, lesson, lessonsLog } = v || {};
+  const isClear = PLACES.includes(place) && place !== 'lint rule';
+  const isLintRule = place !== 'decision record' && lintFields(v).lintable === 'yes';
+  const file = typeof lesson === 'string' ? lesson.replace(/`/g, '').trim().split('/').pop() : '';
+  return {
+    place: isLintRule ? 'lint rule' : isClear ? place : 'lesson',
+    fallback: !isLintRule && !isClear,
+    lesson: lessonsLog !== false && /^[a-z0-9]+(?:-[a-z0-9]+)*\.md$/.test(file) ? file : null,
+    hasLessonsLog: lessonsLog !== false,
+  };
 }
 
 /**
- * Lists the candidates of one vetting round, without the ones an earlier round listed. Findings of
- * the same round are separate problems, so there only an exact repeat is dropped.
+ * What a finding of a later round is matched on. `id` says where it was seen (a label, a QA item id or
+ * a baseline check name) or, without any of those, is its text. `texts` leave out the line numbers,
+ * which move with every fix. An `id` that is not the text does not say what is wrong, so there the key
+ * needs the category and the file too, and a finding the vetter gave no category has no key.
  */
-function collectRuleCandidates(confirmed) {
-  const candidates = confirmed.filter(f => f.lintable === 'yes');
-  const textsOfRound = new Set();
-  for (const f of candidates) {
-    const text = `${f.source}:${normalizeText(f.text)}`;
-    if (ruleCandidateKeys.has(candidateKey(f)) || textsOfRound.has(text)) continue;
-    textsOfRound.add(text);
-    ruleCandidates.push({ category: f.category, file: f.file, line: f.line, text: oneLine(f.label ?? f.text, 300) });
-  }
-  for (const f of candidates) ruleCandidateKeys.add(candidateKey(f));
+function identityFields(f) {
+  const id = f.label ? `${f.source}:${f.label}` : findingKey(f);
+  const text = `${f.source}:${normalizeText(f.text)}`;
+  const textKey = text.replace(/(\.[a-z]+):\d+(?:[-:]\d+)*/g, '$1');
+  const placeKeys = f.category === 'uncategorised' ? [] : [[id, f.category, f.file].join(':')];
+  return { id, texts: [textKey], keys: id === text ? [textKey] : placeKeys };
 }
 
-function ruleCandidateLine({ category, file, line, text }) {
+/** Lower is stronger. A fallback is weaker than a lesson the vetter chose. */
+function placeRank({ place, fallback }) {
+  return PLACES.indexOf(place) + (fallback ? 1 : 0);
+}
+
+/** The stronger of two placements of one finding, with the lesson that either of them matched. */
+function strongerPlacement(known, next) {
+  const [kept, other] = placeRank(next) < placeRank(known) ? [next, known] : [known, next];
+  return {
+    ...kept,
+    texts: [...known.texts, ...next.texts],
+    keys: [...known.keys, ...next.keys],
+    lesson: kept.lesson ?? other.lesson,
+  };
+}
+
+/** Whether two findings share a value in one of their identity lists. */
+function shares(field) {
+  return (a, b) => a[field].some(value => b[field].includes(value));
+}
+
+/**
+ * Lists the confirmed findings of one vetting round. Findings of the same round are separate problems,
+ * so there only an exact repeat is dropped. One that an earlier round listed is not listed again, but
+ * a stronger place replaces the earlier one, so each finding is in exactly one of the two lists.
+ *
+ * Keys are compared first, and among equal keys the same text wins. When one side has none, because the vetter gave no category, the same text
+ * and then the same `id` decide, and an earlier finding stands for only one finding of this round.
+ */
+function collectPlacements(confirmed) {
+  const round = new Map();
+  for (const f of confirmed) {
+    const repeat = `${f.source}:${normalizeText(f.text)}`;
+    const next = { ...f, text: oneLine(f.label ?? f.text, 300), ...identityFields(f) };
+    round.set(repeat, round.has(repeat) ? strongerPlacement(round.get(repeat), next) : next);
+  }
+  const earlier = [...placements];
+  const unmatched = new Set(round.values());
+  const isUntouched = p => placements.includes(p);
+  const merge = (known, next) => {
+    if (isUntouched(known)) placements[placements.indexOf(known)] = strongerPlacement(known, next);
+    unmatched.delete(next);
+  };
+  const hasSameKey = shares('keys');
+  const hasSameText = shares('texts');
+  for (const isSame of [(a, b) => hasSameKey(a, b) && hasSameText(a, b), hasSameKey]) {
+    for (const next of unmatched) {
+      const same = earlier.filter(p => isSame(p, next));
+      const known = same.find(p => placeRank(p) <= placeRank(next)) ?? same.find(isUntouched);
+      if (known) merge(known, next);
+    }
+  }
+  for (const isSame of [hasSameText, (a, b) => a.id === b.id]) {
+    for (const next of unmatched) {
+      const hasNoKey = p => p.keys.length === 0 || next.keys.length === 0;
+      const known = earlier.find(p => isUntouched(p) && hasNoKey(p) && isSame(p, next));
+      if (known) merge(known, next);
+    }
+  }
+  placements.push(...unmatched);
+}
+
+/** The findings a lint rule could have caught. `lesson` is there only when one repeats a lesson. */
+function ruleCandidates() {
+  return placements
+    .filter(p => p.place === 'lint rule')
+    .map(({ category, file, line, text, lesson }) => ({ category, file, line, text, ...(lesson ? { lesson } : {}) }));
+}
+
+/** Every other confirmed finding, with its place. */
+function proposedPlaces() {
+  return placements
+    .filter(p => p.place !== 'lint rule')
+    .map(({ place, fallback, category, file, line, text, lesson }) => ({
+      place,
+      fallback,
+      category,
+      file,
+      line,
+      text,
+      lesson,
+    }));
+}
+
+function candidateText({ category, file, line, text, lesson }) {
   const location = file ? `\`${file}${line ? `:${line}` : ''}\`` : '(location not given)';
-  return `- \`${category}\` ${location}: ${text}`;
+  const repeated = lesson
+    ? ` (repeats \`docs/lessons/${lesson}\`: add this PR to its "Found in", and use something stronger than a lesson)`
+    : '';
+  return `\`${category}\` ${location}: ${text}${repeated}`;
+}
+
+function proposedPlaceLine(p) {
+  const fallback = p.fallback ? ' (only a fallback: the vetter gave no clear place, so a human decides)' : '';
+  return `- **${p.place}**${fallback} ${candidateText(p)}`;
+}
+
+/** The sections of the two lists. An empty list has none. */
+function placementSections() {
+  const rules = ruleCandidates();
+  const places = proposedPlaces();
+  const hasNoLog = placements.some(p => p.place === 'lesson' && !p.hasLessonsLog);
+  const sections = [];
+  if (rules.length > 0) {
+    sections.push(
+      section(
+        'Rule candidates',
+        `Confirmed findings a linter could have caught, fixed ones included. A category seen in two runs becomes a rule.\n\n${rules.map(c => `- ${candidateText(c)}`).join('\n')}`,
+      ),
+    );
+  }
+  if (places.length > 0) {
+    sections.push(
+      section(
+        'Proposed places',
+        `Where each other confirmed finding should be kept, fixed ones included, so it does not come back. Nothing is written until a human says yes. A fix round may already have added the test.${
+          hasNoLog
+            ? '\n\nThis app has no lessons log (`docs/lessons/`), so a lesson cannot be added yet. `npx config-presets init --yes` adds the log.'
+            : ''
+        }\n\n${places.map(proposedPlaceLine).join('\n')}`,
+      ),
+    );
+  }
+  return sections;
 }
 
 /** REPORTING: the ONE consolidated PR comment. */
@@ -399,14 +531,7 @@ function buildFinalComment() {
     build.summary || '',
     attention.length > 0 ? `\n**Needs attention:**\n${attention.join('\n')}` : '',
     '',
-    ...(ruleCandidates.length > 0
-      ? [
-          section(
-            'Rule candidates',
-            `Confirmed findings a linter could have caught, fixed ones included. A category seen in two runs becomes a rule.\n\n${ruleCandidates.map(ruleCandidateLine).join('\n')}`,
-          ),
-        ]
-      : []),
+    ...placementSections(),
     section('Build report', buildBody),
     section('Code review', doReview ? clip(review && review.report, 15000) : `_skipped: ${REVIEW_OFF_REASON}_`),
     section('Device QA', ranMobileQa ? clip(qa && qa.report, 15000) : `_skipped: ${laneSkipReason('mobile')}_`),
@@ -691,10 +816,10 @@ async function vetFindings(findings) {
     const v = results[i];
     const verdict = v && v.verdict ? v.verdict : 'confirmed';
     const vettedFinding = { ...f, vetReason: v && v.reason ? v.reason : 'vetter unavailable: kept (fail-safe)' };
-    if (verdict === 'confirmed') Object.assign(vettedFinding, lintFields(v));
+    if (verdict === 'confirmed') Object.assign(vettedFinding, lintFields(v), placeFields(v));
     out[verdict].push(vettedFinding);
   });
-  collectRuleCandidates(out.confirmed);
+  collectPlacements(out.confirmed);
   if (out.refuted.length > 0) log(`Vet: refuted ${out.refuted.length} finding(s), excluded from the fix`);
   if (out.suspect.length > 0) log(`Vet: ${out.suspect.length} suspect device claim(s) need human eyes, not auto-fixed`);
   return out;
@@ -884,7 +1009,7 @@ log(`Built issue #${issue}: ${build.prUrl}`);
 collectProposals(build);
 
 const vetPrompt = f =>
-  `Adversarially verify ONE ${SOURCE_LABEL[f.source] || 'code review'} finding for issue #${issue} of ${projectName} (branch feature/${issue}, PR ${build.prUrl}) per your process. The finding:\n\n"${f.text}"\n\nTry to refute it against the actual diff, code and captured QA evidence. Return confirmed, refuted or suspect with your reason. When you confirm it, also return the lint fields of your instructions: \`category\`, \`lintable\`, and the \`file\` and \`line\` you verified (leave out a location you do not have). They never change the verdict.`;
+  `Adversarially verify ONE ${SOURCE_LABEL[f.source] || 'code review'} finding for issue #${issue} of ${projectName} (branch feature/${issue}, PR ${build.prUrl}) per your process. The finding:\n\n"${f.text}"\n\nTry to refute it against the actual diff, code and captured QA evidence. Return confirmed, refuted or suspect with your reason. When you confirm it, also return the lint fields of your instructions: \`category\`, \`lintable\`, and the \`file\` and \`line\` you verified (leave out a location you do not have). Return the place fields too: \`place\`, \`lessonsLog\`, and \`lesson\` when it repeats an existing lesson. None of them changes the verdict.`;
 
 const boardStep = board
   ? `2. Move issue #${issue}'s own item on the ${projectName} board to In progress. Do NOT add the PR to the board: it is linked to the issue through its branch, so it must not appear as a second item. The board is GitHub project ${board.projectNumber} owned by the repository owner (\`owner=$(gh repo view --json owner --jq .owner.login)\`). Resolve the issue's item with \`issueUrl=$(gh issue view ${issue} --json url --jq .url)\` and \`itemId=$(gh project item-add ${board.projectNumber} --owner "$owner" --url "$issueUrl" --format json --jq .id)\` (on an issue already on the board this returns its existing item, it never adds a second one), then \`gh project item-edit --id "$itemId" --project-id ${board.projectId} --field-id ${board.statusFieldId} --single-select-option-id ${board.statusOptions.inProgress}\`. Never set Done: the board's built-in workflows do that when the issue closes. These need the \`project\` scope on the gh token: if either fails with a scope or authorization error, do NOT abort and do NOT undo step 1; note the remediation \`gh auth refresh -s project\` and carry on.`
@@ -1105,5 +1230,6 @@ return {
   suspects: vetted.suspect,
   refuted: vetted.refuted,
   proposedDecisions,
-  ruleCandidates,
+  ruleCandidates: ruleCandidates(),
+  proposedPlaces: proposedPlaces(),
 };

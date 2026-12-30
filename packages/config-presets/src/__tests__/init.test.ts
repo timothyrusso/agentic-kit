@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkAdr } from '../checks/adr.js';
+import { checkLessons } from '../checks/lessons.js';
 import { mergeClaudeSettings } from '../init/claudeSettings.js';
 import { type InitFlags, init } from '../init/init.js';
 import { APP_SCRIPTS, planPackageJson } from '../init/packageJson.js';
@@ -87,6 +88,7 @@ describe('init --yes --no-install on a fresh Expo app', () => {
       '.github/ISSUE_TEMPLATE/feature.yml',
       '.github/ISSUE_TEMPLATE/config.yml',
       'docs/adr/README.md',
+      'docs/lessons/README.md',
       '.nvmrc',
     ]) {
       expect(existsSync(join(root, file))).toBe(true);
@@ -107,6 +109,14 @@ describe('init --yes --no-install on a fresh Expo app', () => {
     const { scripts } = readJson(root, 'package.json');
     expect(scripts['check:adr']).toBe('config-presets check-adr');
     expect(scripts['check:ci']).toContain('npm run check:adr');
+  });
+
+  it('writes an empty lessons log that passes its own check, and adds check:lessons to check:ci', () => {
+    expect(readFileSync(join(root, 'docs/lessons/README.md'), 'utf8')).toMatch(/^# Lessons\n/);
+    expect(checkLessons({ rootDir: root })).toMatchObject({ ok: true, summary: 'PASS: 0 lesson(s) in docs/lessons' });
+    const { scripts } = readJson(root, 'package.json');
+    expect(scripts['check:lessons']).toBe('config-presets check-lessons');
+    expect(scripts['check:ci']).toContain('npm run check:lessons');
   });
 
   it('points tsconfig.json at the preset, adds the @/ alias and the jest types', () => {
@@ -237,6 +247,23 @@ describe('init answers and conflicts', () => {
     await runInit(root, {}, { force: true });
     expect(readFileSync(join(root, 'docs/adr/README.md'), 'utf8')).toBe(
       readFileSync(join(PACKAGE_ROOT, 'templates/adr-index.template.md'), 'utf8'),
+    );
+  });
+
+  it('leaves an existing lessons log untouched, and adds check:lessons', async () => {
+    const log = '# Lessons of acme\n';
+    const root = writeTree({ ...EXPO_APP, 'docs/lessons/README.md': log });
+    const { lines } = await runInit(root);
+    expect(lines).toContain('  kept    docs/lessons/README.md');
+    expect(readFileSync(join(root, 'docs/lessons/README.md'), 'utf8')).toBe(log);
+    expect(readJson(root, 'package.json').scripts['check:lessons']).toBe('config-presets check-lessons');
+  });
+
+  it('replaces an existing lessons log index only with --force', async () => {
+    const root = writeTree({ ...EXPO_APP, 'docs/lessons/README.md': '# Lessons of acme\n' });
+    await runInit(root, {}, { force: true });
+    expect(readFileSync(join(root, 'docs/lessons/README.md'), 'utf8')).toBe(
+      readFileSync(join(PACKAGE_ROOT, 'templates/lessons-index.template.md'), 'utf8'),
     );
   });
 

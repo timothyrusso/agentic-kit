@@ -50,6 +50,7 @@ the `@/` alias without plain comments, and replaces em and en dashes in the root
 | `.github/workflows/pr-checks.yml` | copy of [`github/pr-checks.yml`](github/pr-checks.yml) |
 | `.github/ISSUE_TEMPLATE/feature.yml`, `config.yml` | the Feature issue template the agents parse, synced from the plugin's `templates/ISSUE_TEMPLATE/` |
 | `docs/adr/README.md` | the decision log index with an empty table, copy of [`templates/adr-index.template.md`](templates/adr-index.template.md) |
+| `docs/lessons/README.md` | the lessons log index with no lesson yet, copy of [`templates/lessons-index.template.md`](templates/lessons-index.template.md) |
 | `.nvmrc` | `22` |
 | `tsconfig.json` | `extends` the preset, plus the `@/*` path for Metro and Jest |
 | `.claude/settings.json` | the deny list, the `agent-device` allow and the kit's marketplace, merged |
@@ -69,6 +70,7 @@ check:i18n         config-presets check-i18n
 check:unused-keys  config-presets check-unused-keys
 check:hooks        config-presets check-hooks
 check:adr          config-presets check-adr
+check:lessons      config-presets check-lessons
 test               jest --passWithNoTests
 test:coverage      jest --coverage --passWithNoTests
 check:ci           lint, typecheck and every check:* above except check:arch
@@ -80,8 +82,8 @@ of its own and jest as `test:coverage`, so each runs once. An app's own gate goe
 `check` and CI both pick it up.
 
 The catalog checks print `SKIP` until `kit.config.json` has an `i18n` section, `check:arch` passes
-with a note until `featuresRoot` or `appRoot` exists, and `check:adr` while there is no `docs/adr/`,
-so neither script needs editing as the app grows.
+with a note until `featuresRoot` or `appRoot` exists, `check:adr` while there is no `docs/adr/`, and
+`check:lessons` while there is no `docs/lessons/`, so no script needs editing as the app grows.
 
 ## Presets
 
@@ -157,6 +159,10 @@ problem.
   matching `# NNNN:` title, its `Status` and `Date` lines and its three sections; the index
   `README.md` has a row per record with the same status; and a superseded record and the one that
   replaces it name each other. The formats are in the kit's `AGENTIC_WORKFLOW.md` ("Decision log").
+- `check-lessons`: the lessons log in `docs/lessons/`. Every lesson is `short-title.md` with a title, its
+  `Area` (from a closed list), `Added` and `Found in` lines and its three sections with text; the index
+  `README.md` has one row per lesson, under the heading of its area and with the same `Found in`. The
+  formats are in the kit's `AGENTIC_WORKFLOW.md` ("Lessons").
 
 ## Loader
 

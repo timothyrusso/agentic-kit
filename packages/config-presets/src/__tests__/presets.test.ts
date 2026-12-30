@@ -108,6 +108,7 @@ describe('template file names', () => {
       'adr-index.template.md',
       'dependency-cruiser.template.mjs',
       'eslint.config.template.mjs',
+      'lessons-index.template.md',
     ]);
     const discovered = /^(eslint\.config|\.dependency-cruiser|biome|jest\.config|commitlint\.config|lefthook)\.[a-z]+$/;
     expect(names.filter(name => discovered.test(name))).toEqual([]);

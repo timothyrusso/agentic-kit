@@ -3,6 +3,7 @@ export { type DepsCheckOptions, planDepsCheck, runDepsCheck } from './checks/dep
 export type { CheckResult } from './checks/files.js';
 export { checkHooks } from './checks/hooks.js';
 export { type CatalogCheckOptions, checkI18n, checkUnusedKeys, type I18nKitConfig } from './checks/i18n.js';
+export { checkLessons, type LessonsCheckOptions } from './checks/lessons.js';
 export { checkText, type TextCheckOptions } from './checks/text.js';
 export { type InitFlags, type InitOptions, init } from './init/init.js';
 export {
