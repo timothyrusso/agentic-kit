@@ -645,7 +645,7 @@ also on a fresh clone without `node_modules`, and needs no device, emulator or b
   next step, as a question to answer with yes or no. No findings is a valid result.
 - **Coverage.** Each check is `ran`, `ran partly`, `not run` or `skipped`, with the reason. Only a check
   that really ran can be clean. A large project is read in part: high-risk paths first, then the files
-  that change most, then older features, other ones each month.
+  that change most, then another part of all the code each month, so that old code gets its turn too.
 - **It changes nothing:** no file, issue, comment, branch or PR.
 - **When.** Once a month on each project, by a bot outside this repository that gives it the latest
   `main`. The bot sends the report and asks. **An issue is created only after a human says yes**, and
