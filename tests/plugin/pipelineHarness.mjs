@@ -23,7 +23,8 @@ export function pipelineMeta() {
 
 /**
  * Canned results per agent: the key is the plugin agent name without its namespace
- * (`explorer`, `feature-builder`, ...), or the label prefix (`config`, `wire`, `report`, `visual`)
+ * (`explorer`, `feature-builder`, ...), or the label prefix (`config`, `wire`, `risk`, `report`,
+ * `visual`)
  * for the general-purpose stages. A function value receives the prompt and the call count.
  */
 export function defaultResponses() {
@@ -46,6 +47,7 @@ export function defaultResponses() {
       report: 'web qa report',
     },
     'finding-vetter': { verdict: 'confirmed', reason: 'real' },
+    risk: { changedFiles: 1, files: [{ path: 'features/items/ui/ItemRow.tsx' }] },
     report: 'posted',
     visual: { published: 1, commentAction: 'created', note: 'ok' },
   };
