@@ -146,9 +146,10 @@ condition: threads exit early; QUIET requires no threads AND no pending bot chec
 across one extra grace poll. Both API reads FAIL CLOSED on empty output: an auth or
 network failure must abort the watcher, never read as "zero threads / zero pending".
 (Do not fail on the exit code of `gh pr checks`, it exits 8 for pending and 1 for
-failed checks; only empty output means the API was unreachable. Test the captured output
-BEFORE counting: piping `gh` straight into `grep -c` prints 0 on empty input. The state is
-the second tab-separated column, and check names can contain spaces.)
+failed checks; only empty output stops the watcher. It means the API was unreachable, or the
+PR has no checks yet: run `gh pr checks <pr>` once to see which, and tell the user. Test the
+captured output BEFORE counting: piping `gh` straight into `grep -c` prints 0 on empty input.
+The state is the second tab-separated column, and check names can contain spaces.)
 ```
 QUIET=0
 for i in $(seq 1 12); do

@@ -77,6 +77,10 @@ describe('triage-pr watcher', () => {
     expect(watch({ checks, exitCode: 1 })).toEqual({ status: 0, output: 'QUIET' });
   });
 
+  it('stops as soon as there are unresolved bot threads', () => {
+    expect(watch({ checks: row('build', 'pending'), threads: '3' })).toEqual({ status: 0, output: 'THREADS: 3' });
+  });
+
   it('stops when the checks call returns nothing', () => {
     expect(watch({ checks: '', exitCode: 1 })).toEqual({
       status: 1,
