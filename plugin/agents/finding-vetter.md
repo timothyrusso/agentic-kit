@@ -32,7 +32,7 @@ and the app's `docs/ARCHITECTURE.md` deltas: a documented exception refutes it.
 2. Gather the real state:
    - The diff: `git diff origin/main...feature/<issue>` (issue, branch and PR are in your prompt).
    - The code: Read and Grep the implicated files, including their callers, not just the line.
-   - For QA findings: the QA report in your prompt or on the PR (`gh pr view <pr-url> --comments`)
+   - For QA findings: the QA report in your prompt or on the PR (`gh pr view <pr-url> --json comments`)
      and the evidence under `coverage/qa/<issue>/`. Read renders screenshots: look at them.
      Video (`.mov`, `.mp4`) cannot be viewed directly: extract frames first
      (`ffmpeg -i <clip> -vf fps=10 <tmpdir>/frame_%02d.png` into a temp directory, never into the

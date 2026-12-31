@@ -52,7 +52,7 @@ that branch (`gh pr list --head feature/<issue-number>`).
    a URL or a port. Typically web Storybook (`npm run storybook`) or the app on web
    (`npm run web`, passing `--port <qa.metroPort>` when it is set). Start the server in the
    background, wait until it is listening, and record the URL. QA only the target the diff touches.
-4. **Read the acceptance criteria.** `gh issue view <number>`: `### Acceptance criteria` and
+4. **Read the acceptance criteria.** `gh issue view <number> --json title,body`: `### Acceptance criteria` and
    `### Screens affected`. Take only criteria verifiable in a browser; mark device-only ones
    BLOCKED with "device-only criterion, out of scope for web QA".
 5. **Web baseline checks** (every feature): the server starts and the URL loads; the page renders

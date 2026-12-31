@@ -100,7 +100,7 @@ If a rule conflicts with the issue, STOP and report the conflict instead of gues
 
 ## Process
 
-1. Read the issue: `gh issue view <number>`. Build from the `### Description` (and
+1. Read the issue: `gh issue view <number> --json title,body`. Build from the `### Description` (and
    `### Screens affected`, `### Out of scope` and `### Decisions` if present). The
    `### Acceptance criteria` define QA scope, not build scope: read them for context. When
    `docs/adr/README.md` exists, read it and the records it marks `Accepted` that touch this
