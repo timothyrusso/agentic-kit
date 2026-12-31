@@ -95,7 +95,7 @@ is that branch (`gh pr list --head feature/<issue-number>`).
      full build instead of a FAIL.
    - Nothing works: stop and report `QA NOT PERFORMED` with the reason.
    - Record the path you took (full-build | attach | launch+reload).
-5. **Read the acceptance criteria.** `gh issue view <number>`: the `### Acceptance criteria`
+5. **Read the acceptance criteria.** `gh issue view <number> --json title,body`: the `### Acceptance criteria`
    (each line is a candidate test case) and `### Screens affected`. When no screen is listed,
    infer the area from the diff's file names.
 6. **Run the baseline checks** (the `qa-baseline` skill). They run for every feature.

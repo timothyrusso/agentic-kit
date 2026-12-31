@@ -1164,8 +1164,14 @@ const boardStep = board
   ? `2. Move issue #${issue}'s own item on the ${projectName} board to In progress. Do NOT add the PR to the board: it is linked to the issue through its branch, so it must not appear as a second item. The board is GitHub project ${board.projectNumber} owned by the repository owner (\`owner=$(gh repo view --json owner --jq .owner.login)\`). Resolve the issue's item with \`issueUrl=$(gh issue view ${issue} --json url --jq .url)\` and \`itemId=$(gh project item-add ${board.projectNumber} --owner "$owner" --url "$issueUrl" --format json --jq .id)\` (on an issue already on the board this returns its existing item, it never adds a second one), then \`gh project item-edit --id "$itemId" --project-id ${board.projectId} --field-id ${board.statusFieldId} --single-select-option-id ${board.statusOptions.inProgress}\`. Never set Done: the board's built-in workflows do that when the issue closes. These need the \`project\` scope on the gh token: if either fails with a scope or authorization error, do NOT abort and do NOT undo step 1; note the remediation \`gh auth refresh -s project\` and carry on.`
   : '2. kit.config.json has no `github` section, so there is no board: skip this step and say so in `note`.';
 
+const prNumber = (String(build.prUrl).match(/\/pull\/(\d+)/) || [])[1] || null;
+
+const assignStep = prNumber
+  ? `1. Assign the PR to the authenticated user, as one command: \`me=$(gh api user --jq .login) && gh api -X POST 'repos/{owner}/{repo}/issues/${prNumber}/assignees' -f "assignees[]=$me" --jq '[.assignees[].login]'\` (\`gh\` fills in \`{owner}\` and \`{repo}\` itself, so keep them as they are). The printed list must contain that login: GitHub ignores a login it cannot assign without an error, so if it is missing, say in \`note\` that the PR is not assigned.`
+  : `1. There is no PR number in ${build.prUrl}, so skip the assignment and say so in \`note\`.`;
+
 const wirePrompt = `PR wiring and environment pre-check for the pull request ${build.prUrl}. Change PR METADATA ONLY: never edit the PR body or title, and do not add issue linking (the PR is already linked through its \`gh issue develop\` branch). Do exactly three things:
-1. Assign the PR to the authenticated user: \`gh pr edit ${build.prUrl} --add-assignee @me\`.
+${assignStep}
 ${boardStep}
 3. Check that the QA CLIs this run needs are available (read-only: do NOT install, update or add any package).${
   doQa && qaTargets.includes('mobile')
@@ -1261,8 +1267,6 @@ const outcome = abortError
         ...(ranWebQa ? [{ label: SOURCE_LABEL.qaWeb, result: qaWeb }] : []),
       ],
     });
-
-const prNumber = (String(build.prUrl).match(/\/pull\/(\d+)/) || [])[1] || null;
 
 // NOTE: computed here, once, so it covers the fix rounds and an aborted run too. `result` is already
 // settled and nothing below reads the level except the comment and the returned object.

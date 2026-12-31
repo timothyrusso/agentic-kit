@@ -31,8 +31,8 @@ runtime. You are **read-only**: you report findings, you do **not** edit code.
 ## Inputs you receive
 
 A GitHub issue number, and possibly clarifications from a pre-build conversation. Read the
-issue's `### Decisions` entries (`gh issue view <issue-number>`); an entry under the same heading
-in the clarifications counts as one of them.
+issue's `### Decisions` entries (`gh issue view <issue-number> --json title,body`); an entry
+under the same heading in the clarifications counts as one of them.
 
 Derive the branch `feature/<issue-number>` and its PR
 (`gh pr list --head feature/<issue-number>`).

@@ -94,7 +94,25 @@ describe('implement-issue-pipeline: stages', () => {
     const wire = calls.find(call => call.key === 'wire');
     expect(wire.prompt).toContain('gh project item-add 7');
     expect(wire.prompt).toContain('--project-id board-id --field-id status-field --single-select-option-id opt-doing');
-    expect(wire.prompt).toContain('--add-assignee @me');
+  });
+
+  it('assigns the PR through the assignees endpoint and has the agent check the answer', async () => {
+    const { calls } = await runPipeline({ issue: 42, kitConfig, qa: false });
+    const wire = calls.find(call => call.key === 'wire').prompt;
+    expect(wire).toContain(
+      `me=$(gh api user --jq .login) && gh api -X POST 'repos/{owner}/{repo}/issues/12/assignees' -f "assignees[]=$me"`,
+    );
+    expect(wire).toContain('must contain that login');
+  });
+
+  it('skips the assignment when the PR URL has no number', async () => {
+    const { calls } = await runPipeline(
+      { issue: 42, kitConfig, qa: false },
+      { 'feature-builder': { prUrl: 'https://github.com/acme/app', summary: 'built', report: 'built' } },
+    );
+    const wire = calls.find(call => call.key === 'wire').prompt;
+    expect(wire).toContain('no PR number');
+    expect(wire).not.toContain('/assignees');
   });
 
   it('moves the issue item to In progress and never adds the PR to the board', async () => {

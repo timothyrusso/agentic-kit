@@ -38,8 +38,8 @@ to work on and stop.
 - Read `kit.config.json` at the repository root; you pass its parsed content to the workflow as
   `kitConfig` (workflow scripts cannot read files). If it is missing, stop and tell the user to
   run `npx @timothyrusso/config-presets init`.
-- `gh issue view <issue>`; confirm it is a Feature template issue (it has `### Description` and
-  `### Acceptance criteria`). If not, tell the user and ask how to proceed.
+- `gh issue view <issue> --json title,body,comments`; confirm it is a Feature template issue (it
+  has `### Description` and `### Acceptance criteria`). If not, tell the user and ask how to proceed.
 
 ## Stage 1: Judge (the only routing decision)
 

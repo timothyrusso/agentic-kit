@@ -42,7 +42,7 @@ A GitHub issue number, and possibly clarifications from a pre-build conversation
 
 ## Process
 
-1. Read the issue: `gh issue view <number>`: the `### Description`, `### Screens affected`
+1. Read the issue: `gh issue view <number> --json title,body`: the `### Description`, `### Screens affected`
    and `### Acceptance criteria` (the last for what "done" means).
 2. Locate the target with Grep, Glob and Read. Determine which feature owns this and its
    **tier** (the `FEATURE_TIER` in the feature's `index.ts`, an integer 0 to 5: a feature
