@@ -20,7 +20,7 @@ To try a local checkout: `claude --plugin-dir <path to agentic-kit>/plugin`.
 | Kind | Names |
 | --- | --- |
 | Agents (`agents/`) | `explorer`, `feature-builder`, `code-reviewer`, `finding-vetter`, `qa-engineer`, `qa-web-engineer` |
-| Skills (`skills/`) | `write-issue`, `implement-issue`, `triage-pr`, `qa-baseline`, `dogfood`, `handoff`, `grilling`, `grill-me`, `grill-deck`, `teach`, `writing-great-skills`, `docs-audit`, `agent-device`, `agent-device-configuration` |
+| Skills (`skills/`) | `write-issue`, `implement-issue`, `triage-pr`, `qa-baseline`, `dogfood`, `handoff`, `grilling`, `grill-me`, `grill-deck`, `teach`, `writing-great-skills`, `docs-audit`, `codebase-audit`, `agent-device`, `agent-device-configuration` |
 | Workflow (`workflows/`) | `implement-issue-pipeline`, addressed as `agentic-kit:implement-issue-pipeline` |
 | Scripts (`scripts/`) | `write-issue.mjs` (creates the issue and puts it on the board), `kit-config.mjs` |
 | Docs (`docs/`) | copies of the kit docs, synced from the repository root by `npm run sync:plugin-docs` |
@@ -59,18 +59,22 @@ plugin or the app. Skills are invoked as
    explorer, the builder and the code reviewer read its lessons before they work.
 3. Headless: call the workflow directly with `{ issue, kitConfig, ... }`; see its `meta.whenToUse`.
 
+Outside this flow, `/codebase-audit` checks a whole project, also the code no PR touches: docs,
+packages, lessons, duplicated code and the review rules that need judgment. It is read-only and returns
+one report with at most five findings, each with a next step that a human answers with yes or no.
+
 ## `kit.config.json` fields the plugin reads
 
 | Field | Used by |
 | --- | --- |
 | `projectName` | every prompt, and the run comment and visual summary markers (`<!-- <slug>:pipeline-run -->`, `<!-- <slug>:visual-summary -->`) |
-| `featuresRoot`, `appRoot` | explorer, feature-builder, code-reviewer, finding-vetter |
+| `featuresRoot`, `appRoot` | explorer, feature-builder, code-reviewer, finding-vetter, docs-audit, codebase-audit |
 | `github.projectNumber`, `projectId`, `statusFieldId`, `statusOptions`, `labels` | write-issue (Status `todo`), the workflow's PR wiring (the issue's own item to Status `inProgress`); `statusOptions.done` is optional, the board's built-in workflows set Done |
 | `qa.targets` | the surfaces QA can run on, and the fallback when the explorer cannot decide |
 | `qa.simulator`, `qa.metroPort` | qa-engineer (device choice, Metro port), qa-web-engineer (port) |
 | `qa.baseline` | qa-baseline: `setup`, `launch`, `firstScreens`, `navigation` |
 | `lint.allowedHooksInViews` | feature-builder and code-reviewer (the ViewModel contract) |
-| `risk.highPaths`, `i18n.catalogPath` | the risk level in the run comment: the app's own high-risk paths, and its translations |
+| `risk.highPaths`, `i18n.catalogPath` | the risk level in the run comment: the app's own high-risk paths, and its translations. codebase-audit reads the `risk.highPaths` files first |
 
 The board owner is the owner of the repository (`origin`), since the schema holds the project
 number and ids but no owner.

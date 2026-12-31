@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import { pipelineSource } from './pipelineHarness.mjs';
@@ -53,6 +54,7 @@ describe('plugin manifests', () => {
     expect(skills.sort()).toEqual([
       'agent-device',
       'agent-device-configuration',
+      'codebase-audit',
       'docs-audit',
       'dogfood',
       'grill-deck',
@@ -94,6 +96,7 @@ describe('plugin manifests', () => {
       'plugin/skills/implement-issue/SKILL.md',
       'plugin/skills/qa-baseline/SKILL.md',
       'plugin/skills/docs-audit/SKILL.md',
+      'plugin/skills/codebase-audit/SKILL.md',
     ];
     for (const path of readers) expect(read(path)).toContain('kit.config.json');
   });
@@ -122,6 +125,54 @@ describe('plugin manifests', () => {
       match => match[1],
     );
     expect(rows).toEqual(places);
+  });
+
+  it('blocks the file-writing tools while codebase-audit runs', () => {
+    const meta = frontmatter('plugin/skills/codebase-audit/SKILL.md');
+    expect(meta['disallowed-tools'].split(', ')).toEqual(['Write', 'Edit', 'NotebookEdit']);
+  });
+
+  it('lets an agent start codebase-audit', () => {
+    expect(frontmatter('plugin/skills/codebase-audit/SKILL.md')['disable-model-invocation']).toBeUndefined();
+  });
+
+  it('points codebase-audit only at skills and files the plugin ships', () => {
+    const body = read('plugin/skills/codebase-audit/SKILL.md');
+    const called = [...body.matchAll(/"agentic-kit:([a-z-]+)"/g)].map(match => match[1]);
+    expect(called).toEqual(['docs-audit']);
+    expect(skills).toContain('docs-audit');
+    const files = [...body.matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([\w./-]+)/g)].map(match => match[1]);
+    expect(files).toContain('agents/code-reviewer.md');
+    for (const file of files)
+      expect({ file, ships: existsSync(new URL(`plugin/${file}`, root)) }).toEqual({ file, ships: true });
+  });
+
+  it('points codebase-audit at sections that exist in the files it reads', () => {
+    const headings = path => [...read(path).matchAll(/^#{2,3} (.+)$/gm)].map(match => match[1]);
+    expect(headings('plugin/docs/AGENTIC_WORKFLOW.md')).toEqual(expect.arrayContaining(['Lessons', 'Risk level']));
+    expect(headings('plugin/agents/code-reviewer.md')).toEqual(expect.arrayContaining(['Run start', 'What to review']));
+    expect(headings('plugin/agents/finding-vetter.md')).toContain('Process');
+  });
+
+  it.each([1, 100, 180, 181, 467, 678, 2000])('lets codebase-audit reach all of %i files in one round', count => {
+    const block = read('plugin/skills/codebase-audit/SKILL.md').match(/^ +N=<number of files>;[^`]+/m)[0];
+    const script = block.replace('<number of files>', String(count));
+    const round = Math.ceil(count / 180) * 12;
+    const months = Array.from(
+      { length: round },
+      (_, index) => `${2026 + Math.floor(index / 12)} * 12 + ${(index % 12) + 1}`,
+    );
+    const fakeDate = 'date() { echo "$MONTH"; }';
+    const runs = months.map(month => `MONTH='${month}'\n${script}`).join('\n');
+    const starts = execFileSync('bash', ['-c', `${fakeDate}\n${runs}`], { encoding: 'utf8' })
+      .trim()
+      .split('\n');
+    const smallestBudget = 15;
+    const reached = new Set(
+      starts.flatMap(start => Array.from({ length: smallestBudget }, (_, index) => (Number(start) + index) % count)),
+    );
+    expect(starts).toHaveLength(round);
+    expect(reached.size).toBe(count);
   });
 
   it('has the Feature template headings the agents parse', () => {

@@ -350,6 +350,7 @@ then says that the app has no lessons log and that `npx config-presets init --ye
 | `implement-issue` | `skills/implement-issue/` | The front door: judge, grill if needed, delegate, report, ask about the proposals, then triage |
 | `triage-pr` | `skills/triage-pr/` | The bot-review loop; bots listed in `triage-bots.json` (an app may override with `.claude/triage-bots.json`) |
 | `implement-issue-pipeline` | `workflows/implement-issue-pipeline.js` | The pipeline, single encoding, with the canonical defaults |
+| `codebase-audit` | `skills/codebase-audit/` | Read-only check of the whole project, also the code no PR touches: one report with at most five findings |
 | Supporting skills | `skills/` | `dogfood`, `handoff`, `grilling`, `grill-me`, `grill-deck`, `teach`, `writing-great-skills`, `docs-audit`, `agent-device` |
 
 Agents are addressed as `agentic-kit:<name>`.
@@ -624,6 +625,31 @@ main-thread skill (it holds human gates) that drives their threads to zero:
   watch window, or a findings set that repeats.
 - Human comments are never acted on. It writes no reports, only thread replies and a closing
   message.
+
+## `/codebase-audit`
+
+The code reviewer sees only what a PR changes. `codebase-audit` looks at the whole project, on code
+that is already merged, and returns one short report. It runs in any project with a `kit.config.json`,
+also on a fresh clone without `node_modules`, and needs no device, emulator or build.
+
+| Check | What it looks for |
+| --- | --- |
+| Docs | What `docs-audit` finds: docs and config that no longer match the code |
+| Packages | Known vulnerabilities, from `npm audit` on the lockfile |
+| Lessons | [Lessons](#lessons) that are old, repeated, or could now be a lint rule or a test |
+| Duplicated code | The same logic in more than one place |
+| Review rules | The rules of `code-reviewer` that need judgment, not the ones a linter enforces |
+
+- **The report** has at most five findings, the most important first, and says how many others were left
+  out. Each one says what is wrong, where (a `file:line` or a command result), why it matters and the
+  next step, as a question to answer with yes or no. No findings is a valid result.
+- **Coverage.** Each check is `ran`, `ran partly`, `not run` or `skipped`, with the reason. Only a check
+  that really ran can be clean. A large project is read in part: high-risk paths first, then the files
+  that change most, then another part of all the code each month, so that old code gets its turn too.
+- **It changes nothing:** no file, issue, comment, branch or PR.
+- **When.** Once a month on each project, by a bot outside this repository that gives it the latest
+  `main`. The bot sends the report and asks. **An issue is created only after a human says yes**, and
+  then goes through the normal pipeline. You can also run `/codebase-audit` by hand.
 
 ## How to use it
 
